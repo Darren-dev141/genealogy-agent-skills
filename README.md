@@ -25,6 +25,7 @@ These skills encode the strategies behind tracing families across 15–20 genera
 | [`italian-state-archives-genealogy`](./italian-state-archives-genealogy/SKILL.md) | Queries open Southern Italian State Archives (**Salerno *Liste di Leva*** `assa.cultura.gov.it`, **Cosenza *PosterCosenza*** `postercosenza.cultura.gov.it`, **Messina *Distretto Militare*** `asmessina.cultura.gov.it`) + handles pre-1861 dialect & renamed comuni | `scripts/italian_archives_cli.py` |
 | [`us-vital-census-bridge`](./us-vital-census-bridge/SKILL.md) | Queries the official **NARA 1950 U.S. Census JSON API** + downloads high-res IIIF schedules, performs **$O(\log N)$ binary-search OCR** on scanned alphabetical state vital-index PDFs (e.g., PA PHMC 1906–1975), and runs the Emigrant-Sibling Bridge protocol | `scripts/us_vital_census_cli.py` |
 | [`ulster-scots-genealogy`](./ulster-scots-genealogy/SKILL.md) | Queries live **PRONI Will Calendars** (`apps.proni.gov.uk`), scans **IGP-Web / FailteRomhat** county parish, census, Griffith's & Flaxgrower transcripts with automatic Ulster spelling-drift regexes, and guides Scottish Lowland → Ulster Plantation analysis | `scripts/ulster_scots_cli.py` |
+| [`open-archives-and-books`](./open-archives-and-books/SKILL.md) | Queries live **OpenArchieven.nl** (260M+ Dutch/Belgian/Rhineland DTB records) & **Internet Archive Full-Text Inside-Book OCR** (40M+ books/directories/histories), plus 10 brick-wall discovery playbooks | `scripts/open_archives_cli.py` |
 
 ---
 
