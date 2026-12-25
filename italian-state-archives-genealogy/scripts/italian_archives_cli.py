@@ -6,10 +6,11 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""CLI client for open Southern Italian State Archive portals:
+"""CLI client for open Southern Italian State Archive portals & Surname Triangulation:
 - Archivio di Stato di Salerno (Liste di Leva: assa.cultura.gov.it)
 - Archivio di Stato di Cosenza (PosterCosenza: postercosenza.cultura.gov.it)
 - Archivio di Stato di Messina (Distretto Militare PDFs: asmessina.cultura.gov.it)
+- Cognomix Multi-Surname Micro-Geolocation (cognomix.it commune heatmap overlap)
 
 Stdlib-only, file-locked 1 req/s rate limiting, file-based JSON output.
 """
@@ -29,6 +30,17 @@ from urllib import request as urllib_request
 LOCK_FILE = '/tmp/italian_archives_ratelimit.lock'
 MIN_INTERVAL = 1.0  # polite 1 req/s default across concurrent agents
 
+# Cognomix heatmap color tiers (higher weight = stronger local concentration)
+COGNOMIX_HEAT_SCORE = {
+    '#D700FF': 7,  # highest peak concentration
+    '#FF00A0': 6,
+    '#FF2300': 5,
+    '#FF7800': 4,
+    '#FFCC00': 3,
+    '#FFFF00': 2,
+    '#FFFF99': 1,
+}
+
 
 class RateLimitError(Exception):
     """Raised when an archive returns HTTP 429."""
@@ -44,7 +56,6 @@ def rate_limited_fetch(url: str, timeout: int = 30, retries: int = 3, binary: bo
             raw = lf.read().strip()
             last_ts = float(raw) if raw else 0.0
             now = time.monotonic()
-            # Guard against monotonic clock resets across reboots
             if last_ts > now:
                 last_ts = 0.0
             wait = MIN_INTERVAL - (now - last_ts)
@@ -59,7 +70,7 @@ def rate_limited_fetch(url: str, timeout: int = 30, retries: int = 3, binary: bo
         req = urllib_request.Request(
             url,
             headers={
-                'User-Agent': 'Mozilla/5.0 (compatible; GenealogyResearchCLI/1.0)',
+                'User-Agent': 'Mozilla/5.0 (compatible; GenealogyResearchCLI/2.0)',
                 'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8',
             },
         )
@@ -198,6 +209,65 @@ def query_messina_index(limit: int) -> dict:
     }
 
 
+def fetch_cognomix_province_map(surname: str, region: str, province: str) -> dict:
+    """Fetch commune-level heatmap distribution for one Italian surname in a province."""
+    slug = re.sub(r'\s+', '_', surname.strip().upper())
+    reg = re.sub(r'\s+', '-', region.strip().upper())
+    prov = re.sub(r'\s+', '-', province.strip().upper())
+    url = f'https://www.cognomix.it/mappe-dei-cognomi-italiani/{urllib_parse.quote(slug)}/{urllib_parse.quote(reg)}/{urllib_parse.quote(prov)}'
+    html = rate_limited_fetch(url, timeout=20)
+    m = re.search(r'var\s+jsonStili\s*=\s*\{(.*?)\}\s*;', html, re.S)
+    communes = {}
+    if m:
+        for cm, col in re.findall(r'"#([A-Za-z][^"\s]*)"\s*:\s*\{[^}]*fillColor:"([^"]+)"', m.group(1)):
+            c_up = col.upper()
+            communes[cm] = {'color': c_up, 'weight': COGNOMIX_HEAT_SCORE.get(c_up, 1)}
+    return {'surname': surname.strip(), 'slug': slug, 'url': url, 'communes': communes}
+
+
+def triangulate_surnames(surnames_csv: str, region: str, province: str, limit: int) -> dict:
+    """Intersect commune heatmaps of 2+ linked surnames to triangulate ancestral village."""
+    names = [s.strip() for s in surnames_csv.split(',') if s.strip()]
+    if not names:
+        raise ValueError('Provide at least one surname in --surnames')
+
+    maps = [fetch_cognomix_province_map(n, region, province) for n in names]
+    commune_sets = [set(m['communes'].keys()) for m in maps]
+    all_communes = set().union(*commune_sets) if commune_sets else set()
+
+    ranked = []
+    for cm in all_communes:
+        matched = []
+        score = 0
+        for m in maps:
+            if cm in m['communes']:
+                matched.append(m['surname'])
+                score += m['communes'][cm]['weight']
+        ranked.append({
+            'commune': cm,
+            'surnames_present': matched,
+            'match_count': len(matched),
+            'combined_heat_score': score,
+            'details': {m['surname']: m['communes'][cm] for m in maps if cm in m['communes']},
+        })
+
+    ranked.sort(key=lambda r: (-r['match_count'], -r['combined_heat_score'], r['commune']))
+    full_overlap = [r for r in ranked if r['match_count'] == len(names)]
+
+    return {
+        'archive': 'Cognomix Italian Multi-Surname Micro-Geolocation (Onomastic Triangulation)',
+        'region': region.upper(),
+        'province': province.upper(),
+        'surnames': names,
+        'per_surname_counts': {m['surname']: len(m['communes']) for m in maps},
+        'exact_overlap_count': len(full_overlap),
+        'exact_overlap_communes': full_overlap[:limit],
+        'top_ranked_communes': ranked[:limit],
+        'source_urls': {m['surname']: m['url'] for m in maps},
+        'gps_note': 'Onomastic triangulation narrows candidate ancestral towns (Grade C/D hypothesis); always verify against civil or Liste di Leva primary records.',
+    }
+
+
 def write_output(data: dict, output_path: str):
     with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
@@ -205,7 +275,7 @@ def write_output(data: dict, output_path: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Southern Italian State Archives Genealogy CLI')
+    parser = argparse.ArgumentParser(description='Southern Italian State Archives & Surname Triangulation CLI')
     sub = parser.add_subparsers(dest='command', required=True)
 
     p_sal = sub.add_parser('salerno', help='Query Salerno Liste di Leva (assa.cultura.gov.it)')
@@ -224,6 +294,13 @@ def main():
     p_mes.add_argument('--limit', type=int, required=True, help='Maximum PDF links to return')
     p_mes.add_argument('--output', required=True, help='Output JSON path')
 
+    p_tri = sub.add_parser('surname-triangulate', help='Intersect Cognomix Italian commune heatmaps for 2+ linked surnames')
+    p_tri.add_argument('--surnames', required=True, help='Comma-separated linked surnames (e.g., "Calderaro,Randazzo")')
+    p_tri.add_argument('--region', required=True, help='Italian region (e.g., SICILIA, CAMPANIA, CALABRIA)')
+    p_tri.add_argument('--province', required=True, help='Italian province (e.g., MESSINA, SALERNO, COSENZA)')
+    p_tri.add_argument('--limit', type=int, required=True, help='Maximum ranked communes to return')
+    p_tri.add_argument('--output', required=True, help='Output JSON path')
+
     args = parser.parse_args()
     try:
         if args.command == 'salerno':
@@ -232,6 +309,8 @@ def main():
             data = query_cosenza(args.surname, args.comune, args.limit)
         elif args.command == 'messina':
             data = query_messina_index(args.limit)
+        elif args.command == 'surname-triangulate':
+            data = triangulate_surnames(args.surnames, args.region, args.province, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)

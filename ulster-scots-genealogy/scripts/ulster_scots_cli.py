@@ -8,6 +8,8 @@
 # ///
 """CLI client for Ulster-Scots, Northern Ireland & Scottish Genealogy:
 - PRONI Will Calendars (apps.proni.gov.uk — survived the 1922 Four Courts fire)
+- Registry of Deeds Ireland Index (irishdeedsindex.net, 1708-1929 — survived 1922 fire!)
+- HistoricGraves.com digitized Irish graveyard headstone inscriptions
 - IGP-Web & FailteRomhat county parish/census/Griffith/Flaxgrower transcript scanner
   with automatic Scots/Ulster spelling-drift regex expansion.
 
@@ -65,7 +67,7 @@ def rate_limited_open(req_or_url, timeout: int = 25, retries: int = 3):
         if isinstance(req_or_url, str):
             req = urllib_request.Request(
                 req_or_url,
-                headers={'User-Agent': 'Mozilla/5.0 (compatible; UlsterScotsCLI/1.0)'},
+                headers={'User-Agent': 'Mozilla/5.0 (compatible; UlsterScotsCLI/2.0)'},
             )
         else:
             req = req_or_url
@@ -100,7 +102,6 @@ def scan_transcript_url(url: str, surname: str, townland: str, limit: int) -> di
     rx = re.compile(pat, re.I)
     tl_rx = re.compile(re.escape(townland.strip()), re.I) if townland.strip() else None
 
-    # Convert table rows / line breaks into searchable lines
     text = re.sub(r'</tr>|</p>|<br\s*/?>', '\n', html, flags=re.I)
     text = html_lib.unescape(re.sub(r'<[^>]+>', ' ', text))
 
@@ -134,7 +135,6 @@ def query_proni_wills(surname: str, forename: str, keywords: str, limit: int) ->
     with opener.open(req_get, timeout=25) as r:
         form_html = r.read().decode('utf-8', errors='replace')
 
-    # Extract ASP.NET hidden state fields
     fields = {}
     for m in re.finditer(r'<input[^>]+type="hidden"[^>]*>', form_html, re.I):
         tag = m.group(0)
@@ -194,6 +194,148 @@ def query_proni_wills(surname: str, forename: str, keywords: str, limit: int) ->
     }
 
 
+def query_irish_deeds(
+    surname: str,
+    forename: str,
+    residence: str,
+    match_mode: str,
+    start_year: int,
+    end_year: int,
+    marriage_only: bool,
+    memorial_id: str,
+    limit: int,
+) -> dict:
+    """Query the Registry of Deeds Ireland Index (irishdeedsindex.net, 1708-1929).
+
+    These land deeds, leases, and marriage settlements SURVIVED the 1922 Dublin
+    Four Courts fire and frequently prove father-son-wife relationships across
+    Fermanagh, Donegal, Tyrone, and Wexford back to 1708.
+    """
+    if memorial_id:
+        mem_url = f'https://irishdeedsindex.net/mem.php?memorial={urllib_parse.quote(memorial_id.strip())}'
+        html = rate_limited_open(mem_url)
+        parties = []
+        for tr in re.findall(r'<tr[^>]*>.*?</tr>', html, re.S):
+            tds = [strip_tags(td) for td in re.findall(r'<td[^>]*>.*?</td>', tr, re.S)]
+            if len(tds) >= 6 and re.match(r'^[A-Z]{1,2}$', tds[0]):
+                parties.append(tds)
+        return {
+            'archive': 'Registry of Deeds Ireland Index (Memorial Full Extract)',
+            'memorial_id': memorial_id.strip(),
+            'url': mem_url,
+            'parties_count': len(parties),
+            'parties': parties,
+            'full_text': strip_tags(html)[:3500],
+        }
+
+    url = 'https://irishdeedsindex.net/search/index.php'
+    mode = {'exact': 'exact', 'begins': 'begins', 'contains': 'contains', 'wildcard': 'wild card'}.get(
+        match_mode, 'contains'
+    )
+    payload = {
+        'my_family': surname,
+        'exact_name': mode,
+        'exact': mode,
+        'my_forename': forename,
+        'my_title': '',
+        'my_volume': '',
+        'my_residence': residence,
+        'my_comment': '',
+        'my_role': '',
+        'my_st_yr': str(start_year),
+        'my_end_yr': str(end_year),
+        'ms1': 'MS' if marriage_only else '',
+        'date_year': '2007',
+        'date_month': '04',
+        'date_day': '01',
+        'my_date': '20070401',
+        'my_action': 'search',
+        'my_indexer': '',
+    }
+    if marriage_only:
+        payload['ms'] = 'on'
+    req = urllib_request.Request(
+        url,
+        data=urllib_parse.urlencode(payload).encode('utf-8'),
+        headers={'User-Agent': 'Mozilla/5.0 (compatible; UlsterScotsCLI/2.0)'},
+    )
+    html = rate_limited_open(req, timeout=30)
+
+    records = []
+    # Match innermost <tr> rows containing a mem.php?memorial= link
+    for tr in re.findall(r'<tr[^>]*>(?:(?!</tr).)*?mem\.php\?memorial=\d+(?:(?!</tr).)*?</tr>', html, re.S):
+        m_mem = re.search(r'mem\.php\?memorial=(\d+)', tr)
+        if not m_mem:
+            continue
+        tds = [strip_tags(td) for td in re.findall(r'<td[^>]*>.*?</td>', tr, re.S)]
+        # Locate the memorial number cell to align columns cleanly even on nested rows
+        mem_no = m_mem.group(1)
+        idx_mem = next((i for i, v in enumerate(tds) if v == mem_no), -1)
+        if idx_mem >= 3 and len(tds) >= idx_mem + 12:
+            base = idx_mem - 3
+            records.append({
+                'idx_no': tds[base],
+                'volume': tds[base + 1],
+                'page': tds[base + 2],
+                'memorial': mem_no,
+                'memorial_url': f'https://irishdeedsindex.net/mem.php?memorial={mem_no}',
+                'year': tds[base + 4],
+                'month': tds[base + 5],
+                'day': tds[base + 6],
+                'deed_type': tds[base + 7],
+                'ms_or_w': tds[base + 8],
+                'family_name': tds[base + 10],
+                'forename': tds[base + 11],
+                'title': tds[base + 12] if len(tds) > base + 12 else '',
+                'residence': tds[base + 13] if len(tds) > base + 13 else '',
+                'role': tds[base + 14] if len(tds) > base + 14 else '',
+                'date_registered': tds[base + 20] if len(tds) > base + 20 else '',
+                'comments': tds[base + 21] if len(tds) > base + 21 else '',
+            })
+            if len(records) >= limit:
+                break
+
+    return {
+        'archive': 'Registry of Deeds Ireland Index (1708-1929 — 1922 Fire Survivor)',
+        'search_url': url,
+        'query': {
+            'surname': surname,
+            'forename': forename,
+            'residence': residence,
+            'match': match_mode,
+            'years': f'{start_year}-{end_year}',
+            'marriage_only': marriage_only,
+        },
+        'count': len(records),
+        'results': records,
+    }
+
+
+def query_historic_graves(query: str, limit: int) -> dict:
+    """Query HistoricGraves.com digitized Irish graveyard headstone inscriptions."""
+    url = 'https://historicgraves.com/search/node/' + urllib_parse.quote(query.strip())
+    html = rate_limited_open(url, timeout=25)
+    hits = []
+    for li in re.findall(r'<li class="search-result">(.*?)</li>', html, re.S):
+        m_a = re.search(r'<h3[^>]*class="title"[^>]*>.*?<a href="([^"]+)"[^>]*>(.*?)</a>', li, re.S)
+        m_sn = re.search(r'<p class="search-snippet">(.*?)</p>', li, re.S)
+        if m_a:
+            hits.append({
+                'title': strip_tags(m_a.group(2)),
+                'url': urllib_parse.urljoin('https://historicgraves.com/', m_a.group(1)),
+                'snippet': strip_tags(m_sn.group(1)) if m_sn else '',
+            })
+            if len(hits) >= limit:
+                break
+    return {
+        'archive': 'HistoricGraves.com (Irish Headstone Inscriptions)',
+        'query_url': url,
+        'query': query,
+        'count': len(hits),
+        'results': hits,
+    }
+
+
 def write_output(data: dict, output_path: str):
     with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
@@ -201,7 +343,7 @@ def write_output(data: dict, output_path: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Ulster-Scots, PRONI & Irish/Scottish Transcript CLI')
+    parser = argparse.ArgumentParser(description='Ulster-Scots, PRONI, Irish Deeds & Headstones CLI')
     sub = parser.add_subparsers(dest='command', required=True)
 
     p_igp = sub.add_parser('igp-scan', help='Scan an IGP-Web or FailteRomhat transcript with Ulster spelling drift')
@@ -218,12 +360,45 @@ def main():
     p_proni.add_argument('--limit', type=int, required=True, help='Maximum results to return')
     p_proni.add_argument('--output', required=True, help='Output JSON path')
 
+    p_deeds = sub.add_parser('irish-deeds', help='Query Registry of Deeds Ireland Index (1708-1929 fire survivor)')
+    p_deeds.add_argument('--surname', default='', help='Family name (e.g., Cuthbertson, Fife, Crozier, Caldwell)')
+    p_deeds.add_argument('--forename', default='', help='Optional forename')
+    p_deeds.add_argument('--residence', default='', help='Optional county/parish/townland filter (e.g., Fermanagh, Donegal, Wexford)')
+    p_deeds.add_argument('--match', default='contains', choices=['exact', 'begins', 'contains', 'wildcard'], help='Surname match mode')
+    p_deeds.add_argument('--start-year', type=int, default=1700, help='Start year (default 1700)')
+    p_deeds.add_argument('--end-year', type=int, default=1930, help='End year (default 1930)')
+    p_deeds.add_argument('--marriage-only', action='store_true', help='Filter to Marriage Settlements only')
+    p_deeds.add_argument('--memorial', default='', help='Fetch full deed extract by memorial number (overrides search)')
+    p_deeds.add_argument('--limit', type=int, required=True, help='Maximum deed rows to return')
+    p_deeds.add_argument('--output', required=True, help='Output JSON path')
+
+    p_graves = sub.add_parser('historic-graves', help='Query HistoricGraves.com Irish headstone inscriptions')
+    p_graves.add_argument('--query', required=True, help='Search query (e.g., "Cuthbertson", "Fyffe Fermanagh")')
+    p_graves.add_argument('--limit', type=int, required=True, help='Maximum headstone hits to return')
+    p_graves.add_argument('--output', required=True, help='Output JSON path')
+
     args = parser.parse_args()
     try:
         if args.command == 'igp-scan':
             data = scan_transcript_url(args.url, args.surname, args.townland, args.limit)
         elif args.command == 'proni-wills':
             data = query_proni_wills(args.surname, args.forename, args.keywords, args.limit)
+        elif args.command == 'irish-deeds':
+            if not args.memorial and not (args.surname or args.residence):
+                raise ValueError('Provide --memorial or at least --surname / --residence')
+            data = query_irish_deeds(
+                args.surname,
+                args.forename,
+                args.residence,
+                args.match,
+                args.start_year,
+                args.end_year,
+                args.marriage_only,
+                args.memorial,
+                args.limit,
+            )
+        elif args.command == 'historic-graves':
+            data = query_historic_graves(args.query, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)

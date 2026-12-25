@@ -2,15 +2,15 @@
 name: italian-state-archives-genealogy
 description: >-
   Queries live open Southern Italian State Archive databases (Salerno Liste di
-  Leva, Cosenza PosterCosenza, Messina Distretto Militare PDFs) and guides
-  ItalianParishRecords.org Drive-folder extraction, pre-1861 regional language
-  and dialect orthography (Neapolitan, Sicilian, Calabrian), and historical
-  comune boundary/name changes. Use when tracing Italian immigrant ancestors
-  back into Campania, Calabria, or Sicily — especially when Portale Antenati
-  is bot-gated or post-1865 civil birth books are offline.
+  Leva, Cosenza PosterCosenza, Messina Distretto Militare PDFs), performs
+  Cognomix multi-surname commune micro-geolocation (onomastic triangulation) to
+  pinpoint an immigrant couple's ancestral village when US records only say
+  "Italy", and guides ItalianParishRecords.org Drive-folder extraction,
+  pre-1861 regional language/dialect orthography (Neapolitan, Sicilian,
+  Calabrian), and historical comune boundary/name changes.
 ---
 
-# Southern Italian State Archives & Regional Dialect Genealogy
+# Southern Italian State Archives, Dialect & Surname Triangulation Genealogy
 
 ## Overview
 Before Italian unification (1861), Southern Italy belonged to the Kingdom of
@@ -18,9 +18,10 @@ the Two Sicilies, where local populations spoke regional languages (Neapolitan,
 Sicilian, Calabrian) rather than standard Tuscan Italian. When *Portale
 Antenati* is unavailable or post-1865 civil birth registers are offline,
 **provincial State Archive military conscription rolls (*Liste di Leva* and
-*Ruoli Matricolari*)** are an extraordinary open-access backdoor because they
-explicitly record **exact birth date, birth town, father's full name, and
-mother's maiden surname (*paternità / maternità*)** for every male cohort!
+*Ruoli Matricolari*)** and **multi-surname commune micro-geolocation** are an
+extraordinary open-access backdoor because conscription rolls explicitly record
+**exact birth date, birth town, father's full name, and mother's maiden surname
+(*paternità / maternità*)** for every male cohort!
 
 ## Dependencies
 - `uv` (for running `scripts/italian_archives_cli.py`)
@@ -42,6 +43,11 @@ uv run scripts/italian_archives_cli.py cosenza \
 # 3. List Messina Distretto Militare PDF indexes (Sicily, 1874-1910)
 uv run scripts/italian_archives_cli.py messina \
   --limit 50 --output /tmp/messina_pdfs.json
+
+# 4. Triangulate ancestral village by intersecting 2+ linked surnames in a province!
+uv run scripts/italian_archives_cli.py surname-triangulate \
+  --surnames "Calderaro,Randazzo" --region SICILIA --province MESSINA \
+  --limit 20 --output /tmp/triangulate_messina.json
 ```
 
 ## Utility Scripts
@@ -63,6 +69,15 @@ Lists all open *Ruoli Matricolari* (classes 1874–1904) and *Fascicoli Militari
 (classes 1905–1910) PDF indexes plus `Esiti_di_Leva.pdf`. Note: WWII bombing
 destroyed some Messina cohorts (`1886–1890` *Esiti*), and towns often appear
 abbreviated (e.g., `C/UMERTO` for `Castell'Umberto`).
+
+### `surname-triangulate` — Cognomix Multi-Surname Micro-Geolocation (`cognomix.it`)
+When an immigrant's US census or manifest only says `"Italy"`, pass the
+husband's and wife's surnames (or next-door chain-migration neighbors!) into
+`surname-triangulate`. It fetches the live commune-level heatmap distribution
+for each surname (automatically converting spaces to underscores like `DI_LEO`),
+intersects them, and ranks every overlapping comune by combined concentration
+weight — turning a 108-comune province into a tiny shortlist of candidate home
+villages!
 
 ## Critical Pre-1861 Regional & Administrative Rules
 1. **Check Historical Town Renames & Boundary Splits:**
@@ -88,3 +103,4 @@ Enforces a cross-process file-locked `1 req/s` polite ceiling (`/tmp/italian_arc
 1. **Querying only modern Italian spellings:** Always check `Napoletano` AND `Napolitano`, `Francia` AND `Franco`, `Di Leo` AND `Dileo`.
 2. **Searching post-1929 comune names for 1890s births:** Always check the historical mother comune (`Eboli`, `Castroreale`, `Castania`).
 3. **Ignoring military rolls because a family had daughters:** A single brother born in Italy (e.g., `Vincent` age 7 in the 1910 census) unlocks both parents' exact Italian town and mother's maiden name in one query.
+4. **Treating surname triangulation as final proof:** Commune overlap narrows the search space cleanly, but always confirm the village via a primary civil, parish, or *Liste di Leva* record.
