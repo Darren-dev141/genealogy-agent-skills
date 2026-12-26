@@ -20,14 +20,28 @@ keyword-reading subagents, explicit `A / B / C / D` probability grading, and
 primary-source verification of notable historical ancestor deeds.
 
 ## Dependencies
-- `surname-reverse-engineering` — reverse-engineer Americanized, Ellis-Island,
-  and pre-modern regional-dialect surnames before every archive search
+- `surname-reverse-engineering` — reverse-engineer Americanized, regional-dialect,
+  and multi-alphabet surnames before every archive search
+- `immigrant-name-change-forensics` — sequential primary-record workflow for proving
+  where & when an immigrant's name changed (replacing the Ellis Island myth)
 - `us-vital-census-bridge` — exhaust US federal/state vital indices, 1950
   Census IIIF scans, and emigrant siblings before jumping overseas
 - `italian-state-archives-genealogy` — Southern Italian pre-1861 dialect,
   *Liste di Leva*, *Ruoli Matricolari*, and `ItalianParishRecords.org` Drive scans
-- `ulster-scots-genealogy` — PRONI Will Calendars, IGP-Web drift scans, and
-  Scottish Lowland → Ulster Plantation bridges
+- `ulster-scots-genealogy` — PRONI Will Calendars, Registry of Deeds (1708–1929),
+  HistoricGraves, IGP-Web drift scans, and Scottish Lowland → Ulster bridges
+- `open-archives-and-books` — OpenArchieven.nl, Official UK Gazettes, Internet Archive
+  full-text & reverse street-address OCR, Europeana, Wikidata, and 15 brick-wall playbooks
+- `jewish-holocaust-and-diaspora-genealogy` — Holocaust-affected Eastern & Central Europe
+  (Yad Vashem, Arolsen, JRI-Poland Legacy, AGAD, LitvakSIG, Gesher Galicia, Routes to Roots)
+  plus dedicated playbooks & live CLIs for **Austria** (DÖW, ANNO, Lehmann, IKG),
+  **Romania** (4-jurisdiction border-jump & 1942 *Tabele Bărbaților*), and **Libya**
+  (1938–1951 nationality matrix, CDEC, JDC, Giado/Bergen-Belsen & Israeli moshav clustering)
+- `indian-south-asian-genealogy` — British India Office (`IOR/N`, `IOR/L/MIL/14`, live FIBIS),
+  *panda bahi* pilgrimage ledgers, revenue *shajra nasab* pedigrees, indentured diaspora
+  (Fiji 60,965 passes, live Suriname 34,000+ index, Mauritius/Caribbean/Natal), and 1947 Partition
+- `thai-lineage-genealogy` — 1913 Surname Act, *amphoe/khet* civil & *tabien baan* (`Tor Ror 14/12`),
+  Buddhist/Rattanakosin Era calendar conversions, cremation volumes, and Chinese-Thai *sae*/*zupu* bridges
 
 ## Workflow
 

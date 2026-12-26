@@ -140,22 +140,36 @@ ORIGIN_RULES = {
     },
     'jewish': {
         'notes': (
-            'Ashkenazi & Sephardi surnames shift across Yiddish/Polish/Russian/German transliterations '
-            '(w/v, sz/sh/sch, cz/ch/tsch, c/tz/z, -wicz/-vitch/-witz, -ski/-sky) and anglicized shortenings.'
+            'Fixed Ashkenazi surnames arrived late (Austria 1787, Pale 1804–1845, Poland 1821, Romania 1870s); '
+            'spellings shift across Yiddish/Polish/Russian/German/Romanian (-wicz/-vitch/-ovici, -ski/-ska feminine, '
+            'sz/sh/sch, cz/ch/tsch, w/v) and Libyan Judeo-Arabic/Italian (Guetta/Gheta, Haddad/Chadad, Halfon/Khalfon, '
+            'Arbib/Harbib, Raccah/Rakah, Labi/Labì). Names were NOT changed by Ellis Island inspectors — trace '
+            'ticket-office transliteration and post-arrival informal/formal changes via immigrant-name-change-forensics.'
         ),
         'substitutions': [
-            (r'wicz$|witz$|vitch$', ['wicz', 'witz', 'vitch', 'vich', 'wits']),
-            (r'ski$|sky$', ['ski', 'sky', 'skiy']),
+            (r'wicz$|witz$|vitch$|ovici$|ovich$', ['wicz', 'witz', 'vitch', 'vich', 'ovici', 'ovich', 'wits']),
+            (r'sk[aiy]$|skiy$', ['ski', 'ska', 'sky', 'skiy']),
+            (r'escu$|esco$', ['escu', 'esco', 'esku']),
             (r'sch|sh|sz', ['sch', 'sh', 'sz']),
             (r'cz|ch|tsch', ['cz', 'ch', 'tsch']),
             (r'stein$', ['stein', 'stine', 'steyn', 'shtein']),
             (r'berg$', ['berg', 'burg', 'bark']),
+            (r'^(Gu|Gh)ett?a$', ['Guetta', 'Gheta', 'Ghetta', 'Gueta']),
+            (r'^(Ch|Kh|H)add?ad$', ['Haddad', 'Chadad', 'Khadad', 'Hadad']),
+            (r'^(Ch|Kh|H)alfon$', ['Halfon', 'Khalfon', 'Chalfon']),
+            (r'^(H)?arbib$', ['Arbib', 'Harbib', 'Arbiv']),
+            (r'^Ra(cc|k)ah$', ['Raccah', 'Rakah', 'Racca']),
+            (r'^Lab[iì]$', ['Labi', 'Labì', 'Labbi']),
+            (r'^Naho?um$|^Nacoum$', ['Nahum', 'Nahoum', 'Nacoum', 'Naum']),
             (r'v', ['v', 'w', 'f']),
         ],
         'archives': [
-            'JRI-Poland (jri-poland.org), JewishGen (Unified Search, Town Finder, JOWBR, Yizkor Books)',
-            'NARA Passenger Lists (Ellis Island, Philadelphia, Baltimore — inspect "nearest relative in old country" & town)',
-            'US Naturalization Declarations/Petitions, WWI/WWII Draft Cards, Hebrew/Yiddish headstone patronymics ("ben/bat ...")',
+            'Routes to Roots Foundation (rtrfoundation.org — town survival inventory FIRST!)',
+            'JRI-Poland Legacy Search (legacy.jri-poland.org — index only, pair with Szukaj w Archiwach / AGAD Fond 300)',
+            'JewishGen Unified & Country DBs (Poland, Lithuania/LitvakSIG, Gesher Galicia, Romania/1942 Tabele Barbatilor, Hungary, JOWBR)',
+            'Austria: DÖW Opferdatenbank (doew.at), ANNO Newspapers (anno.onb.ac.at), Lehmann Wiener Adressbuch (digital.wienbibliothek.at), IKG Wien (secure.ikg-wien.at)',
+            'Libya & Italy: CDEC Digital Library (digital-library.cdec.it), JDC Archives (search.archives.jdc.org), Arolsen Archives (Giado & Bergen-Belsen), NLI CAHJP URO BEG files',
+            'Yad Vashem (5M names; Pages of Testimony = memory, not death certificates) & Arolsen Archives (submit free inquiry if unindexed online)',
         ],
     },
 }
