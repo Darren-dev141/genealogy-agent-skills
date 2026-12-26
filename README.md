@@ -1,17 +1,18 @@
 # Genealogy Agent Skills
 
-A suite of **sixteen** open-source, evidence-first AI agent skills and stdlib-only Python CLIs for **Genealogical Proof Standard (GPS)** multi-archive family-history research and **ethical, trauma-informed family reunification** — built for families everywhere whose records were broken by genocide, slavery, forced child removal, war, partition, dictatorship, border shifts, or mass migration.
+A suite of **seventeen** open-source, evidence-first AI agent skills and stdlib-only Python CLIs for **Genealogical Proof Standard (GPS)** multi-archive family-history research, **verifiable interactive Ahnentafel tree publishing**, and **ethical, trauma-informed family reunification** — built for families everywhere whose records were broken by genocide, slavery, forced child removal, war, partition, dictatorship, border shifts, or mass migration.
 
-Every CLI tool is **100% stdlib-only Python 3.10+** (runnable directly via `uv run`), enforces polite cross-process file-locked rate limiting (`1 req/s`), outputs structured JSON to disk, separates **`VERIFIED`** from **`DOCUMENTED`** sources honestly, embeds strict **Myth, Tribal Sovereignty & Living-Privacy Firewalls**, and strictly refuses to bypass CAPTCHAs, paywalls, or logins.
+Every CLI tool is **100% stdlib-only Python 3.10+** (runnable directly via `uv run`), enforces polite cross-process file-locked rate limiting (`1 req/s`), outputs structured JSON/HTML/GEDCOM to disk, separates **`VERIFIED`** from **`DOCUMENTED`** sources honestly, embeds strict **Myth, Tribal Sovereignty, Prompt-Injection & Living-Privacy Firewalls**, and strictly refuses to bypass CAPTCHAs, paywalls, or logins.
 
 ---
 
-## Skills Included (16)
+## Skills Included (17)
 
-### Global Methodology, Name Forensics & Family Reunification
+### Global Methodology, Tree Publishing, Name Forensics & Family Reunification
 | Skill | Purpose | Bundled CLI / Live Archives |
 | --- | --- | --- |
-| [`genealogy-gps-research`](./genealogy-gps-research/SKILL.md) | End-to-end GPS research protocol: `A / B / C / D` probability grading, multi-record-class escalation, low-cost subagent fan-out, notable ancestor deed verification, and living-privacy & anti-hallucination guardrails. | Protocol & checklists |
+| [`genealogy-gps-research`](./genealogy-gps-research/SKILL.md) | End-to-end GPS research protocol: `A / B / C / D` probability grading, **FamilySearch tactical exact/wildcard/positive-control search**, multi-record-class escalation, low-cost subagent fan-out, notable ancestor deed verification, and living-privacy & prompt-injection guardrails. | Protocol & checklists |
+| [`interactive-family-tree-builder`](./interactive-family-tree-builder/SKILL.md) | Builds single-file, living-redacted, **surname-colored Ahnentafel HTML family trees** (root=`1`, father=`2n`, mother=`2n+1`) with per-fact proof badges, dashed `?` unproven links, doubts/missing-document drawers, local family-edits overlay, automated biological/chronological/PII sanity auditing, privacy-safe **GEDCOM 5.5.1 export**, and the FamilySearch positive-control & image-viewer browse playbook. | [`family_tree_cli.py`](./interactive-family-tree-builder/scripts/family_tree_cli.py) (`ahnentafel`, `audit`, `build-html`, `export-gedcom`) |
 | [`family-reunification-and-tracing-bridge`](./family-reunification-and-tracing-bridge/SKILL.md) | Universal trauma-informed family reunification workflow across **10 separation crises** (Holocaust/Nazi, slavery/emancipation, Indigenous boarding schools & Stolen Generations, dictatorship *desaparecidos*, Korean War & overseas adoptees via NCRC July 2025 hub, Indochina boat people, 1947 Partition, 1915 Armenian/Ottoman, Soviet/Cold War, modern conflicts) + mandatory zero-doxxing consent & mediated-contact safeguards (**ICRC, Arolsen 64k+ Child Search Branch, Magen David Adom, DRK Suchdienst, Link-Up, NCRC, Abuelas/CONADI**). | [`reunification_cli.py`](./family-reunification-and-tracing-bridge/scripts/reunification_cli.py) (**live** `last-seen` Omeka API, **live** `find-and-connect`, **live** `ia-missing` OCR, `route-crisis`, `consent-checklist`) |
 | [`surname-reverse-engineering`](./surname-reverse-engineering/SKILL.md) | Reverse-engineers Americanized, census-garbled, multi-alphabet, and pre-modern regional-dialect surnames across **10 linguistic origins** (Italian, Scots/Ulster-Scots, German, French, Dutch, Jewish, Hispanic, Slavic, Arabic/Levantine, Armenian) into regex/boolean queries and archive routing. | [`surname_variants.py`](./surname-reverse-engineering/scripts/surname_variants.py) (`variants`, `route`) |
 | [`immigrant-name-change-forensics`](./immigrant-name-change-forensics/SKILL.md) | Sequential forensic workflow for proving where & when an immigrant's name actually changed (replacing the Ellis Island myth): departure vs. arrival survival (Hamburg w/ 1915–19 gap, Bremen surviving runs, UK `BT 27`), post-1906 USCIS `C-Files` & Certificates of Arrival, manifest annotations, Stephen Morse One-Step, censuses/directories, WWI/WWII draft & SSA `SS-5`, county court petitions, and NARA `RG 85 Entry 26`. | [`name_change_cli.py`](./immigrant-name-change-forensics/scripts/name_change_cli.py) (`decode-manifest`, `timeline-audit`, `plan-search`) |
@@ -74,21 +75,31 @@ uv run east-and-southeast-asian-genealogy/scripts/east_se_asian_cli.py convert-j
   --era Showa --year 17 --output /tmp/jp_era.json
 uv run latin-american-caribbean-and-hispanic-genealogy/scripts/hispanic_latam_cli.py parse-dual-surname \
   --full-name "María Guadalupe de la Cruz Hernández" --tradition spanish --output /tmp/dual_surname.json
+# 4. Audit a tree for biological/date/PII errors, build a surname-colored Ahnentafel HTML tree & export GEDCOM 5.5.1
+uv run interactive-family-tree-builder/scripts/family_tree_cli.py audit \
+  --input /path/to/tree.json --output /tmp/tree_audit.json
+uv run interactive-family-tree-builder/scripts/family_tree_cli.py build-html \
+  --input /path/to/tree.json --title "Ancestral Tree" --output /tmp/family_tree.html
+uv run interactive-family-tree-builder/scripts/family_tree_cli.py export-gedcom \
+  --input /path/to/tree.json --output /tmp/family_tree.ged
 ```
 
 ---
 
 ## Ethical Guardrails & Living-Privacy Commitments
 
-1. **Zero Living-Person Doxxing:** Never publish, scrape, or expose birthdates, home addresses, phone numbers, or emails of living people.
-2. **Mediated Humanitarian Reunification:** Route living-family reconnection strictly through official mediated tracing bureaus (**ICRC Restoring Family Links, Arolsen Archives, Magen David Adom, DRK Suchdienst, Link-Up Australia, South Korea NCRC, Abuelas de Plaza de Mayo / CONADI, International Social Service**) or explicitly opt-in registries.
-3. **Indigenous Tribal Sovereignty:** Enrollment and citizenship are determined exclusively by each sovereign Nation — never by commercial DNA ethnicity estimates.
-4. **Evidence-First Honesty:** Every source is explicitly graded **`VERIFIED`** or **`DOCUMENTED`**; CAPTCHA-gated, login-walled, partial, or offline archives are documented transparently rather than scraped or overstated.
+1. **Zero Living-Person (or Unknown-Death) Doxxing:** Living individuals — and anyone whose death is unconfirmed — appear as **name only**: never publish, export to GEDCOM, or embed birthdates, home addresses, phone numbers, emails, or ID numbers.
+2. **Untrusted-Archive Prompt-Injection & XSS Hygiene:** Archival transcripts and online trees are treated strictly as data, never instructions; HTML output escapes all text and restricts source links strictly to `http(s)://`.
+3. **Mediated Humanitarian Reunification:** Route living-family reconnection strictly through official mediated tracing bureaus (**ICRC Restoring Family Links, Arolsen Archives, Magen David Adom, DRK Suchdienst, Link-Up Australia, South Korea NCRC, Abuelas de Plaza de Mayo / CONADI, International Social Service**) or explicitly opt-in registries.
+4. **Indigenous Tribal Sovereignty:** Enrollment and citizenship are determined exclusively by each sovereign Nation — never by commercial DNA ethnicity estimates.
+5. **Evidence-First Honesty & ToS Respect:** Every source is explicitly graded **`VERIFIED`** or **`DOCUMENTED`**; CAPTCHA-gated, login-walled, partial, or offline archives are documented transparently rather than scraped or overstated, and shared trees (e.g., FamilySearch) are treated strictly read-only.
 
 ---
 
-## License & Attribution
+## License, Attribution & Acknowledgments
 
 Licensed under the **Apache License, Version 2.0** (see [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE)).
 
 You are free to use, modify, redistribute, and build upon these skills and scripts commercially or non-commercially — **provided you retain the copyright notice, license, and attribution to Jacob Cuthbertson (`@ItsCuthulhu`) as required by Apache-2.0 and `NOTICE`**.
+
+*(The FamilySearch tactical exact/wildcard/positive-control workflow and Ahnentafel single-file tree UX in `interactive-family-tree-builder` incorporate methodological inspiration from the MIT-licensed `productivity/family-tree-builder` skill in `davila7/claude-code-templates`, extended here with deterministic Python auditing, GPS `A/B/C/D` grading, surname color-coding, and automated living-redacted HTML/GEDCOM generation.)*
