@@ -192,6 +192,42 @@ ORIGIN_RULES = {
             'NARA US–Mexico Border Crossings (1895–1964), CEMLA Argentina (browser), Museu da Imigração SP, Arquivo Nacional SIAN',
         ],
     },
+    'portuguese-brazilian': {
+        'notes': (
+            'Pre-1943 Portuguese & Brazilian parish/cartório clerks used archaic orthography and wrote by ear: '
+            '-aes/-ais (Moraes/Morais), -ao/-am/-an (Brandão/Brandam), -es/-ez/-is (Menezes/Meneses), '
+            'ph/ff/f (Phelipe/Felipe), th/tt/ct/t (Mattos/Matos, Baptista/Batista), ss/ç/c/s/z (Souza/Sousa, Gonçalves/Gonsalves), '
+            'll/l, rr/r, nn/n, mm/m, y/i (Sylva/Silva), v/w/u/b, and silent h. '
+            'Remember Brazilian surname order typically places paternal LAST; also test with/without "de/da/dos/d\'". '
+            'For full double-swap combinations & accent-free regexes, run latin-american-caribbean-and-hispanic-genealogy br-orthography.'
+        ),
+        'substitutions': [
+            (r'aes$|ais$', ['aes', 'ais']),
+            (r'ão$|ao$|am$|an$', ['ão', 'ao', 'am', 'an']),
+            (r'es$|ez$', ['es', 'ez', 'is']),
+            (r'^(de|da|dos|das)\s+', ['de ', 'da ', 'dos ', 'das ', "d'", '']),
+            (r'ph|ff', ['f', 'ph', 'ff']),
+            (r'th|tt|ct', ['t', 'th', 'tt', 'ct']),
+            (r'ch', ['ch', 'x', 'c']),
+            (r'qu', ['qu', 'cu', 'gu']),
+            (r'ss|ç|c(?=[eiy])', ['s', 'z', 'ss', 'ç', 'c']),
+            (r'(?<!s)[sz](?!s)', ['s', 'z', 'ss']),
+            (r'll', ['l', 'll']),
+            (r'rr', ['r', 'rr']),
+            (r'nn', ['n', 'nn', 'm']),
+            (r'mm', ['m', 'mm', 'n']),
+            (r'y|i', ['i', 'y']),
+            (r'v|w', ['v', 'w', 'u', 'b']),
+            (r'^H', ['H', '']),
+        ],
+        'archives': [
+            'Brazilian Cartórios (1889+/1874 — FamilySearch & registrocivil.org.br Inteiro Teor; decode 32-digit Matrícula first!)',
+            'Hemeroteca Digital Brasileira (memoria.bn.gov.br/hdb/uf.aspx) & Diário Oficial da União (pesquisa.in.gov.br)',
+            'Museu da Imigração SP, Arquivo Nacional SIAN, and state immigrant portals (SC/PR/ES/MG/BA)',
+            'Projeto Resgate (resgate.bn.gov.br — Lisbon AHU colonial papers) & Portugal parish hubs (tombo.pt, digitarq.arquivos.pt, nosportugueses.pt)',
+            'British Library Endangered Archives (eap.bl.uk — Brazilian cartórios & parishes)',
+        ],
+    },
     'slavic': {
         'notes': (
             'Slavic surnames inflect by gender (-ski/-ska, -ov/-ova, -ev/-eva, -ić/-ich, -ová Czech/Slovak) '
@@ -247,6 +283,27 @@ ORIGIN_RULES = {
 }
 
 
+def generate_wildcards(surname: str, variants: list[str]) -> list[str]:
+    """Generate ?/* search-box wildcards preserving at least 3 fixed characters."""
+    base = surname.strip()
+    if len(base) < 4:
+        return []
+    wildcards = []
+    # Single-letter ? wildcards at positions that vary across same-length variants
+    same_len = [v for v in variants if len(v) == len(base) and v.lower() != base.lower()]
+    for idx in range(1, len(base)):
+        if any(v[idx].lower() != base[idx].lower() for v in same_len):
+            wc = base[:idx] + '?' + base[idx + 1:]
+            if len(re.sub(r'[?*]', '', wc)) >= 3 and wc not in wildcards:
+                wildcards.append(wc)
+    # Prefix * wildcard for ending/dual-surname drift (keep >= 4 anchored chars)
+    if len(base) >= 5:
+        stem = base[:max(4, len(base) - 2)] + '*'
+        if stem not in wildcards:
+            wildcards.append(stem)
+    return wildcards[:8]
+
+
 def generate_variants(surname: str, origin: str = 'auto') -> dict:
     clean = surname.strip()
     origins_to_use = list(ORIGIN_RULES.keys()) if origin == 'auto' else [origin]
@@ -280,6 +337,7 @@ def generate_variants(surname: str, origin: str = 'auto') -> dict:
         'origin': origin,
         'variant_count': len(sorted_vars),
         'variants': sorted_vars,
+        'wildcard_queries': generate_wildcards(clean, sorted_vars),
         'search_regex': regex_str,
         'boolean_query': ' OR '.join(f'"{v}"' for v in sorted_vars[:10]),
         'notes': [ORIGIN_RULES[o]['notes'] for o in origins_to_use if o in ORIGIN_RULES],

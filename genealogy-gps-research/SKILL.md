@@ -72,6 +72,12 @@ primary-source verification of notable historical ancestor deeds.
 
 ## Workflow
 
+### 0. Interview the Oldest Living Relatives First (Before Deep Archive Hunts)
+Archives only answer about names and places you already know — elders supply the forgotten aunt, unusual occupation, nickname, or distant cousin that breaks open a brick wall:
+- **Ask the oldest living relative on each side** (or an older cousin, uncle's widow, godparent, or long-time neighbor — and ask who holds the photo boxes, since that is often someone else!).
+- **Keep sessions gentle & structured:** 3–5 open-ended questions at a time (follow up the next day — memories often surface overnight); record audio with permission; ask the kinship path (*"cousin through whom? child of whom?"*); interview multiple elders separately.
+- **Separate Three Epistemic Buckets:** Transcribe and strictly separate what the elder **saw firsthand**, **heard told**, and **guesses** — then cross-check every claim against primary documents (marking each `confirmed`, `conflicts`, or `no record yet` — and NEVER treating oral memory alone as `A · Direct account`). Always bring discovered scans back to the elder who remembered!
+
 ### 1. Exhaust Home-Country State & Provincial Records First
 - Pull every US federal/state census (1790–1950), state vital index (e.g., PA
   PHMC Birth 1906–1919 & Death 1906–1975 via `pdf-bsearch`), naturalization
@@ -130,13 +136,17 @@ or military commendations — verifying each against primary records and labelin
 its exact `A/B/C/D` path grade (and explicitly marking comparison branches or
 regional surname context so folklore myths never creep in!).
 
-### 6. FamilySearch Interactive Search & Positive-Control Protocol
+### 6. FamilySearch Interactive Search, Duplicate-Profile Hunting & OCR/Paleography Hygiene
 When working one page at a time inside a user's signed-in FamilySearch session (strictly read-only — never scrape, loop, attach, edit, or merge without asking):
 - **Check FamilySearch Research Wiki first** to learn when civil registration began and which church books preceded it.
 - **Exact Search Discipline:** Toggle *More Options → Show Exact Search*; start with **Surname (`Exact`) + Year Range (`Exact`) + Country (`NOT Exact`)**. **NEVER mark `Exact` on parent fields** (many indexes store a generic `"Parent Name"` without father/mother labels).
 - **Wildcards + Place:** Pair `*` / `?` wildcards (`Garcia*` to catch dual surnames like `Garcia Lopez`) with a place filter so searches do not fail.
+- **Duplicate Collaborative-Tree Profile Hunting:** Another branch of the family often created a duplicate profile with a spelling error that already attaches parents or descendants! Deliberately search shared trees with **intentional typos** (transposed letters/syllables, `s`/`z`, `i`/`y`, dropped accents), **extra or dropped maternal surnames**, **parent/spouse-only queries (subject's name blank)**, and **married-surname forms** — and repeat for every sibling and spouse (never merge without user approval!).
 - **URL-Change & Positive-Control Zero Verification:** Verify the browser URL actually changed after clicking Search. Distinguish `"No Results Found"` from `"Try Your Search Again"` (an error). **Before reporting a zero**, run the same search pattern on a **known indexed relative** — if the control fails too, fix the search; if no control exists, log the zero as **`unverified zero`** with exact query parameters.
 - **Unindexed Registers & Affiliate Locks:** Open any record from the same town, click the **image-viewer breadcrumb path** to open the right register/year, and jump to the **back of the book** via the image-number box for clerks' alphabetical indexes — or use **Full-Text Search** (`/en/search/full-text/` with `+word` and `"phrase"`). For Affiliate/Center-locked images, hand the user the exact collection, book, and image number.
+- **Paleography & Table-OCR Verification Rule:**
+  - **Latin Month Abbreviations (`7br` / `8br` / `9br` / `Xbr` or `7ber` / `8ber` / `9ber` / `10ber`):** Always mean **September, October, November, December** — NEVER July–October! (Appears across Catholic Latin, Portuguese, Spanish, Italian, French, German, and pre-1752 English/Quaker registers!)
+  - **Never Trust Table OCR or Written-Number OCR Blindly:** Automated OCR reads multi-column historical tables **column-by-column** (scrambling rows across people!) and regularly confuses look-alike written numbers (e.g., `"sessenta"` vs. `"setenta"`, `3` vs. `8`, `5` vs. `6`). Verify **every load-bearing date and relationship directly on the original scan**, and double-check the year against neighboring entries on the same page.
 
 ### 7. Strict Guardrails & Pre-Delivery Sanity Audit
 - **Hard Living & Unknown-Death Privacy Redaction:** Living people — **and anyone whose death is unknown** — get **name only**: zero dates, places, IDs, addresses, or contact details on cards, search indexes, sibling lists, GEDCOM exports, or embedded HTML/JS code.
@@ -154,5 +164,8 @@ When working one page at a time inside a user's signed-in FamilySearch session (
 3. **Reporting unverified zeros or checking `Exact` on FamilySearch parent fields:**
    Always run a positive-control query on a known indexed relative and never
    toggle `Exact` on father/mother fields.
-4. **Forgetting to log negative searches:** Recording which registers were
+4. **Trusting auto-OCR on multi-column tables or misreading `7br/8br/9br/Xbr`:**
+   Always inspect the original scan for load-bearing dates and remember Latin
+   `7ber–Xber` = Sept–Dec!
+5. **Forgetting to log negative searches:** Recording which registers were
    checked and returned zero hits prevents duplicate work across sessions.

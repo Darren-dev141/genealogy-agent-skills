@@ -42,11 +42,12 @@ uv run scripts/surname_variants.py route \
 
 ### 1. `variants` — Generate Americanized & Dialect Spelling Sets
 Generates ranked phonetic, paleographic, dialect, and census-garble variants,
-plus a ready-to-use `search_regex` and `boolean_query`.
+plus `?`/`*` `wildcard_queries` (keeping ≥3 anchored letters), a `search_regex`,
+and a `boolean_query`.
 ```bash
 uv run scripts/surname_variants.py variants \
   --surname "<Surname>" \
-  --origin auto|italian|scots-ulster|german|french|dutch|jewish|hispanic|slavic|arabic-levantine|armenian \
+  --origin auto|italian|scots-ulster|german|french|dutch|jewish|hispanic|portuguese-brazilian|slavic|arabic-levantine|armenian \
   --output <path.json>
 ```
 
@@ -57,7 +58,7 @@ indices) following the four-stage GPS escalation order.
 ```bash
 uv run scripts/surname_variants.py route \
   --surname "<Surname>" \
-  --origin auto|italian|scots-ulster|german|french|dutch|jewish|hispanic|slavic|arabic-levantine|armenian \
+  --origin auto|italian|scots-ulster|german|french|dutch|jewish|hispanic|portuguese-brazilian|slavic|arabic-levantine|armenian \
   --region "<Optional county/province>" \
   --output <path.json>
 ```
@@ -67,6 +68,8 @@ uv run scripts/surname_variants.py route \
   - `Napoletano` (Eboli *Liste di Leva*) → `Napolitano` (death cert) → `Nofalitany` (1910 Soundex) → `Neapolitan` / `Neopolitan` (1950 US Census ED 51-684 & 51-686)
   - `Francia` (Eboli *Liste di Leva* & 1910/1912 PA birth index) → `Franco` (daughter's death cert) → `Fuonica` (1908 PA birth index) → `Frioce` (1916 PA birth index)
   - `Trapani` (Barcellona Pozzo di Gotto) → `Trappen` / `Trappan` (newspaper & birth index) → `Traffan` (1910 US Census)
+- **Portuguese / Brazilian Archaic & Clerk Orthography:**
+  - `Moraes` ↔ `Morais`; `Menezes` ↔ `Meneses`; `Souza` ↔ `Sousa`; `Mattos` ↔ `Matos`; `Phelipe` ↔ `Felipe`; `Baptista` ↔ `Batista`; `de Almeida` ↔ `d'Almeida`; immigrant phonetic shifts in Brazil (`Schmidt` → `Ximite`, `Giovanni` → `João`)
 - **Scots / Ulster-Scots → Fermanagh/Donegal/Tyrone:**
   - `Cuthbertson` (patronymic of St. Cuthbert of Lindisfarne) → `Cudbertson` (1665 Donegal Hearth Money) → `Culbertson` (1879 marriage & 1885–90 births) → `Culvertson` (1882 birth) → `Cutherbertson` (all 13 entries in 1901 Fermanagh census!)
   - `Nicholl` → `Nickle` → `Nichole` → `McNicholl` (all for one family in Tievemore/Churchtown!)
