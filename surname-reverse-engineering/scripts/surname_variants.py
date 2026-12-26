@@ -172,6 +172,78 @@ ORIGIN_RULES = {
             'Yad Vashem (5M names; Pages of Testimony = memory, not death certificates) & Arolsen Archives (submit free inquiry if unindexed online)',
         ],
     },
+    'hispanic': {
+        'notes': (
+            'Spanish dual surnames place paternal first and maternal second (Portuguese/Brazilian reverses them). '
+            'US clerks frequently dropped the maternal surname, filed under the last token, or stripped accents (ñ/n, b/v, s/z/c, ll/y, j/g, h silent). '
+            'Use latin-american-caribbean-and-hispanic-genealogy parse-dual-surname for full splitting.'
+        ),
+        'substitutions': [
+            (r'ñ', ['ñ', 'n', 'ny', 'ni']),
+            (r'ez$', ['ez', 'es', 'is']),
+            (r'z$', ['z', 's']),
+            (r'll', ['ll', 'y', 'l']),
+            (r'v', ['v', 'b']),
+            (r'b', ['b', 'v']),
+            (r'^H', ['H', '']),
+        ],
+        'archives': [
+            'FamilySearch Latin America & Spain Civil Registration & Catholic Parish Registers (4-grandparent baptisms & dispensas)',
+            'NARA US–Mexico Border Crossings (1895–1964), CEMLA Argentina (browser), Museu da Imigração SP, Arquivo Nacional SIAN',
+        ],
+    },
+    'slavic': {
+        'notes': (
+            'Slavic surnames inflect by gender (-ski/-ska, -ov/-ova, -ev/-eva, -ić/-ich, -ová Czech/Slovak) '
+            'and transliterate inconsistently across Cyrillic, Polish, German, and English (cz/ch/tsch, sz/sh/sch, w/v, ł/l, ž/zh).'
+        ),
+        'substitutions': [
+            (r'ov[aá]?$|off$|ow$', ['ov', 'ova', 'ová', 'off', 'ow']),
+            (r'ev[aá]?$|eff$|ew$', ['ev', 'eva', 'evá', 'eff', 'ew']),
+            (r'sk[iyía]$|skiy$', ['ski', 'ska', 'sky', 'ská', 'skiy', 'skaya']),
+            (r'icz$|ich$|ić$|itsch$', ['icz', 'ich', 'ić', 'itsch', 'itch']),
+            (r'cz|ch|tsch', ['cz', 'ch', 'tsch']),
+            (r'sz|sh|sch', ['sz', 'sh', 'sch']),
+        ],
+        'archives': [
+            'Szukaj w Archiwach / Geneteka (Poland), Ukrainian SBU / Polish IPN / Baltic State Archives',
+            'Arolsen Archives (Ostarbeiter & DP files), International Memorial / OpenList, Pamyat Naroda',
+        ],
+    },
+    'arabic-levantine': {
+        'notes': (
+            'Pre-1920 Mahjar manifests list Lebanon/Syria/Palestine as "Turkey" or "Syria". '
+            'Prefixes (Al-/El-/Abou-/Abi-/Ben-/Ibn-) drop or fuse; western clerks often converted the father’s given name into the family surname.'
+        ),
+        'substitutions': [
+            (r'^(Al|El|Abou|Abu|Abi|Ben|Ibn)[-\s]*', ['Al-', 'El-', 'Al ', 'El ', 'Abou ', 'Abu ', 'Abi ', '']),
+            (r'kh', ['kh', 'ch', 'h', 'k']),
+            (r'ou', ['ou', 'u', 'oo', 'o']),
+            (r'ph', ['ph', 'f']),
+            (r'q', ['q', 'k', 'c']),
+        ],
+        'archives': [
+            'FamilySearch 4496121 & IGRA (Israel State Archives Ottoman Nüfus 1876–1917)',
+            'UNRWA Palestine Refugee Archives (family requests), Maronite/Melkite/Orthodox parish registers, CEMLA & Museu da Imigração',
+        ],
+    },
+    'armenian': {
+        'notes': (
+            'Armenian patronymic suffixes (-ian / -yan) were often shortened or dropped in immigration records; '
+            'Western vs. Eastern Armenian pronunciation swaps p/b, t/d, k/g, ch/j (e.g., Bedrosian/Petrosyan, Garabedian/Karapetyan).'
+        ),
+        'substitutions': [
+            (r'[iy]an$', ['ian', 'yan', 'ean', '']),
+            (r'^Bedros|^Petros', ['Bedros', 'Petros']),
+            (r'^Garabed|^Karapet', ['Garabed', 'Karapet']),
+            (r'^Hovh?annes|^Ohannes', ['Hovhannes', 'Hovannes', 'Ohannes']),
+            (r'dj', ['dj', 'j', 'ch']),
+        ],
+        'archives': [
+            'Houshamadyan Open Digital Archive (houshamadyan.org — Ottoman Armenian villages)',
+            'French OFPRA (Nansen Passports), Near East Relief orphan rolls, Ottoman Nüfus & NARA manifests ("Turkey in Asia")',
+        ],
+    },
 }
 
 

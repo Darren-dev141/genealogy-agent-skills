@@ -32,11 +32,35 @@ primary-source verification of notable historical ancestor deeds.
   HistoricGraves, IGP-Web drift scans, and Scottish Lowland → Ulster bridges
 - `open-archives-and-books` — OpenArchieven.nl, Official UK Gazettes, Internet Archive
   full-text & reverse street-address OCR, Europeana, Wikidata, and 15 brick-wall playbooks
-- `jewish-holocaust-and-diaspora-genealogy` — Holocaust-affected Eastern & Central Europe
-  (Yad Vashem, Arolsen, JRI-Poland Legacy, AGAD, LitvakSIG, Gesher Galicia, Routes to Roots)
-  plus dedicated playbooks & live CLIs for **Austria** (DÖW, ANNO, Lehmann, IKG),
-  **Romania** (4-jurisdiction border-jump & 1942 *Tabele Bărbaților*), and **Libya**
-  (1938–1951 nationality matrix, CDEC, JDC, Giado/Bergen-Belsen & Israeli moshav clustering)
+- `jewish-holocaust-and-diaspora-genealogy` — Global Jewish genealogy & Nazi-persecution
+  reunification across **all Nazi-occupied & Axis Europe** (Germany, live Austria DÖW,
+  Poland/Galicia/Lithuania/USSR Soviet evacuation, live Czech/Terezín Holocaust.cz,
+  Hungary DEGOB, Romania 4-jurisdiction, live Netherlands OpenArchieven/Belgium, France
+  hidden children/OSE, live Italy CDEC, Greece/Balkans, Scandinavia), **Mizrahi/Sephardi/
+  Maghrebi/Ethiopian/Indian Jewry** (Libya, Algeria ANOM, Tunisia, Morocco, Egypt, Iraq,
+  Yemen, Iran, Syria, Beta Israel, India), and **Holocaust escape corridors** (Americas, Shanghai)
+- `family-reunification-and-tracing-bridge` — Universal trauma-informed family reunification
+  workflow & live CLI (`last-seen` post-slavery ads, `find-and-connect` Australia Stolen
+  Generations, `ia-missing` OCR, 10-crisis official mediated tracing router: ICRC, Arolsen
+  64k+ Child Search Branch, Magen David Adom, DRK Suchdienst, Link-Up, NCRC Korea, Abuelas/CONADI)
+- `african-american-and-african-diaspora-genealogy` — Breaking the 1870 US brick wall
+  (Freedmen's Bureau, Freedman's Bank, USCT pensions, FamilySearch Full-Text Search, live
+  `last-seen`), British `T 71` / French ANOM 1848 / live `openarch-suriname` Emancipation,
+  Black Loyalists, Afro-Latin parish registers, and continental African oral/mission lineages
+- `indigenous-native-american-and-first-nations-genealogy` — Sovereignty-first research across
+  US BIA/Dawes/Guion Miller & live `carlisle` boarding-school files, Canada First Nations/Métis
+  Scrip/Inuit Disc Numbers, Australia Stolen Generations (AIATSIS, Link-Up, live `find-and-connect`),
+  NZ Māori *Whakapapa*, and Latin American *libros de indios* (strict anti-DNA-enrollment firewall)
+- `east-and-southeast-asian-genealogy` — Chinese *Jiapu* & Exclusion/Paper Son files, Korean
+  *Bon-gwan*/*Hojeok*/*Jokbo* & July 2025 NCRC unified adoption hub, Japanese *Koseki*/WRA/Densho
+  + era converter, Vietnamese/Cambodian/Lao/Hmong refugee camps, and Filipino 1849 *Clavería Decree*
+- `latin-american-caribbean-and-hispanic-genealogy` — Dual-surname (`paterno + materno`) parser,
+  Catholic 4-grandparent baptisms & *dispensas*, Mexico/PR/Cuba/DR/Brazil/Argentina (CEMLA +
+  *Abuelas de Plaza de Mayo*/CONADI), Andes/Central America, and fake-Sephardic-list firewall
+- `middle-eastern-armenian-romani-and-post-soviet-genealogy` — 1915–23 Armenian/Assyrian/Pontic
+  Greek (*Houshamadyan*, OFPRA *Nansen*, Near East Relief, Greek *GAK*), Romani/Sinti *Porajmos*
+  (Auschwitz *Hauptbücher*, live DÖW Austria CLI, Arolsen, RHF), Arab/Levantine/Ottoman *Nüfus*/
+  UNRWA/*Mahjar*, and Post-Soviet/Slavic/Baltic/*Ostarbeiter*/*Volksdeutsche* EWZ
 - `indian-south-asian-genealogy` — British India Office (`IOR/N`, `IOR/L/MIL/14`, live FIBIS),
   *panda bahi* pilgrimage ledgers, revenue *shajra nasab* pedigrees, indentured diaspora
   (Fiji 60,965 passes, live Suriname 34,000+ index, Mauritius/Caribbean/Natal), and 1947 Partition

@@ -3,12 +3,13 @@ name: surname-reverse-engineering
 description: >-
   Reverse-engineers Americanized, Ellis-Island, census-garbled, and pre-modern
   regional-dialect surnames (Italian/Neapolitan/Sicilian, Scots/Ulster-Scots,
-  German/Palatine, French Huguenot, Dutch, and Jewish/Ashkenazi), generates
-  boolean/regex search queries, and routes surname etymology to the exact
-  primary archives most likely to survive. Use whenever genealogical searches
-  hit a brick wall on an immigrant ancestor, when US census/manifest spellings
-  diverge from European records, or when planning archive coverage from a
-  surname's linguistic origin.
+  German/Palatine, French Huguenot, Dutch, Jewish/Ashkenazi/Sephardi/Libyan,
+  Hispanic/Luso-Brazilian, Slavic/Cyrillic, Arabic/Levantine, and Armenian),
+  generates boolean/regex search queries, and routes surname etymology to the
+  exact primary archives most likely to survive. Use whenever genealogical
+  searches hit a brick wall on an immigrant ancestor, when US census/manifest
+  spellings diverge from overseas records, or when planning archive coverage
+  from a surname's linguistic origin.
 ---
 
 # Surname Reverse-Engineering & Archive Routing
@@ -23,8 +24,9 @@ archive classes.
 
 ## Dependencies
 - `uv` (to run the bundled stdlib Python CLI with `uv run`)
-- Pair with `italian-state-archives-genealogy`, `ulster-scots-genealogy`, and
-  `us-vital-census-bridge` for live archive execution.
+- Pair with `italian-state-archives-genealogy`, `ulster-scots-genealogy`,
+  `jewish-holocaust-and-diaspora-genealogy`, `latin-american-caribbean-and-hispanic-genealogy`,
+  `middle-eastern-armenian-romani-and-post-soviet-genealogy`, and `us-vital-census-bridge`.
 
 ## Quick Start
 ```bash
@@ -44,7 +46,7 @@ plus a ready-to-use `search_regex` and `boolean_query`.
 ```bash
 uv run scripts/surname_variants.py variants \
   --surname "<Surname>" \
-  --origin auto|italian|scots-ulster|german|french|dutch|jewish \
+  --origin auto|italian|scots-ulster|german|french|dutch|jewish|hispanic|slavic|arabic-levantine|armenian \
   --output <path.json>
 ```
 
@@ -55,7 +57,7 @@ indices) following the four-stage GPS escalation order.
 ```bash
 uv run scripts/surname_variants.py route \
   --surname "<Surname>" \
-  --origin auto|italian|scots-ulster|german|french|dutch|jewish \
+  --origin auto|italian|scots-ulster|german|french|dutch|jewish|hispanic|slavic|arabic-levantine|armenian \
   --region "<Optional county/province>" \
   --output <path.json>
 ```
