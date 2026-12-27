@@ -20,55 +20,49 @@ keyword-reading subagents, explicit `A / B / C / D` probability grading, and
 primary-source verification of notable historical ancestor deeds.
 
 ## Dependencies
-- `interactive-family-tree-builder` — Ahnentafel single-file surname-colored HTML
-  family tree generator, automated biological/chronological/living-PII sanity
-  auditor, privacy-redacted GEDCOM 5.5.1 exporter, and FamilySearch tactical playbook
-- `surname-reverse-engineering` — reverse-engineer Americanized, regional-dialect,
-  and multi-alphabet surnames before every archive search
-- `immigrant-name-change-forensics` — sequential primary-record workflow for proving
-  where & when an immigrant's name changed (replacing the Ellis Island myth)
-- `us-vital-census-bridge` — exhaust US federal/state vital indices, 1950
-  Census IIIF scans, and emigrant siblings before jumping overseas
-- `italian-state-archives-genealogy` — Southern Italian pre-1861 dialect,
-  *Liste di Leva*, *Ruoli Matricolari*, and `ItalianParishRecords.org` Drive scans
-- `ulster-scots-genealogy` — PRONI Will Calendars, Registry of Deeds (1708–1929),
-  HistoricGraves, IGP-Web drift scans, and Scottish Lowland → Ulster bridges
-- `open-archives-and-books` — OpenArchieven.nl, Official UK Gazettes, Internet Archive
-  full-text & reverse street-address OCR, Europeana, Wikidata, and 15 brick-wall playbooks
-- `jewish-holocaust-and-diaspora-genealogy` — Global Jewish genealogy & Nazi-persecution
-  reunification across **all Nazi-occupied & Axis Europe** (Germany, live Austria DÖW,
-  Poland/Galicia/Lithuania/USSR Soviet evacuation, live Czech/Terezín Holocaust.cz,
-  Hungary DEGOB, Romania 4-jurisdiction, live Netherlands OpenArchieven/Belgium, France
-  hidden children/OSE, live Italy CDEC, Greece/Balkans, Scandinavia), **Mizrahi/Sephardi/
-  Maghrebi/Ethiopian/Indian Jewry** (Libya, Algeria ANOM, Tunisia, Morocco, Egypt, Iraq,
-  Yemen, Iran, Syria, Beta Israel, India), and **Holocaust escape corridors** (Americas, Shanghai)
-- `family-reunification-and-tracing-bridge` — Universal trauma-informed family reunification
-  workflow & live CLI (`last-seen` post-slavery ads, `find-and-connect` Australia Stolen
-  Generations, `ia-missing` OCR, 10-crisis official mediated tracing router: ICRC, Arolsen
-  64k+ Child Search Branch, Magen David Adom, DRK Suchdienst, Link-Up, NCRC Korea, Abuelas/CONADI)
-- `african-american-and-african-diaspora-genealogy` — Breaking the 1870 US brick wall
-  (Freedmen's Bureau, Freedman's Bank, USCT pensions, FamilySearch Full-Text Search, live
-  `last-seen`), British `T 71` / French ANOM 1848 / live `openarch-suriname` Emancipation,
-  Black Loyalists, Afro-Latin parish registers, and continental African oral/mission lineages
-- `indigenous-native-american-and-first-nations-genealogy` — Sovereignty-first research across
-  US BIA/Dawes/Guion Miller & live `carlisle` boarding-school files, Canada First Nations/Métis
-  Scrip/Inuit Disc Numbers, Australia Stolen Generations (AIATSIS, Link-Up, live `find-and-connect`),
-  NZ Māori *Whakapapa*, and Latin American *libros de indios* (strict anti-DNA-enrollment firewall)
-- `east-and-southeast-asian-genealogy` — Chinese *Jiapu* & Exclusion/Paper Son files, Korean
-  *Bon-gwan*/*Hojeok*/*Jokbo* & July 2025 NCRC unified adoption hub, Japanese *Koseki*/WRA/Densho
-  + era converter, Vietnamese/Cambodian/Lao/Hmong refugee camps, and Filipino 1849 *Clavería Decree*
-- `latin-american-caribbean-and-hispanic-genealogy` — Dual-surname (`paterno + materno`) parser,
-  Catholic 4-grandparent baptisms & *dispensas*, Mexico/PR/Cuba/DR/Brazil/Argentina (CEMLA +
-  *Abuelas de Plaza de Mayo*/CONADI), Andes/Central America, and fake-Sephardic-list firewall
-- `middle-eastern-armenian-romani-and-post-soviet-genealogy` — 1915–23 Armenian/Assyrian/Pontic
-  Greek (*Houshamadyan*, OFPRA *Nansen*, Near East Relief, Greek *GAK*), Romani/Sinti *Porajmos*
-  (Auschwitz *Hauptbücher*, live DÖW Austria CLI, Arolsen, RHF), Arab/Levantine/Ottoman *Nüfus*/
-  UNRWA/*Mahjar*, and Post-Soviet/Slavic/Baltic/*Ostarbeiter*/*Volksdeutsche* EWZ
-- `indian-south-asian-genealogy` — British India Office (`IOR/N`, `IOR/L/MIL/14`, live FIBIS),
-  *panda bahi* pilgrimage ledgers, revenue *shajra nasab* pedigrees, indentured diaspora
-  (Fiji 60,965 passes, live Suriname 34,000+ index, Mauritius/Caribbean/Natal), and 1947 Partition
-- `thai-lineage-genealogy` — 1913 Surname Act, *amphoe/khet* civil & *tabien baan* (`Tor Ror 14/12`),
-  Buddhist/Rattanakosin Era calendar conversions, cremation volumes, and Chinese-Thai *sae*/*zupu* bridges
+### Core Methodology, Evidence, Tree Publishing, DNA & Historical Context
+- `evidence-citation-and-gps-proof-writer` — BCG / Elizabeth Shown Mills 3×3 Evidence Analysis Matrix, layered *Evidence Explained* citations, GEDCOM 5.5.1/7.0 sanity/living-PII/citation auditor, and `UNVERIFIED_ZERO` positive-control research logs
+- `interactive-family-tree-builder` — Ahnentafel single-file surname-colored HTML family tree generator, automated biological/chronological/living-PII sanity auditor, privacy-redacted GEDCOM 5.5.1 exporter, and FamilySearch tactical playbook
+- `dna-genetic-genealogy-methodology` — Shared cM Project v4.0 lookup (HIR/FIR, half-vs-full, endogamy inflation flags), Dana Leeds clustering, exact X-DNA Ahnentafel pruner, Y-DNA/mtDNA limits, WATO plans, and living-match/tribal-sovereignty firewalls
+- `paleography-calendar-and-historical-currency` — Julian/Gregorian/Lady Day/Quaker/French Republican/Hebrew calendar math, 166-term archaic death/trade/kinship/Latin decoder, US/UK census birth-window triangulator (incl. UK 1841 rounding), and `£/s/d` arithmetic
+- `historical-geopolitics-and-place-name-resolver` — live Wikidata/Nominatim/DNB GND exonym & endonym lookup, 20 shifting borderlands sovereignty timelines, US mother-county chains, UK 1974/1975 reorgs, and Ireland 6-level hierarchy
+
+### Record-Class Forensics & Unconventional Brick-Wall Tools
+- `surname-reverse-engineering` — reverse-engineer Americanized, regional-dialect, and multi-alphabet surnames across 11 linguistic origins before every archive search
+- `immigrant-name-change-forensics` — sequential primary-record workflow for proving where & when an immigrant's name changed (replacing the Ellis Island myth)
+- `migration-ship-manifests-and-border-crossings` — live NARA/IA/Wikidata ship & passenger searches, 1820–1957+ statutory manifest columns, INS margin-stamp & district-prefix decoder (`C/A`, `505`, `404`, `BSI`, `LPC`), indirect transmigration, St. Albans & US–Mexico borders
+- `historic-newspaper-ocr-and-obituary-mining` — live Norway NB / Dutch Delpher SRU + `:ocr` / Internet Archive / UK Gazettes / Europeana newspapers, 19th-century OCR corruption fuzzing, and obituary clue extraction (`CLUE_NEEDS_PRIMARY_VERIFICATION`)
+- `military-service-and-pension-forensics` — live NARA v3 digitized pensions, UK Gazettes, IA & Wikidata military records, 7-nation draft-eligibility windows, and 1973 St. Louis NPRC & 1940 UK Blitz fire-reconstruction stacks
+- `land-probate-and-fan-club-archaeology` — live Sanborn Maps, IA directories, OSM Nominatim proximity, PLSS federal land decoder, FAN-club kinship matrix scoring, and loose-probate/chancery/street-renumbering playbooks
+- `cemetery-headstone-and-burial-forensics` — live HistoricGraves, Wikidata & IA burial records, calendar-exact vs. 8870 Formula tombstone math, 75+ Hebrew/Latin/fraternal emblem decoder, and Sexton/Lot-Card escalation
+- `oral-history-heirloom-and-photo-dating` — 11 photo formats (incl. Civil War Aug 1864–Aug 1866 tax stamp & RPPC AZO stamp boxes), 32 fashion/hair milestones, Family Bible imprint-year provenance audits, and trauma-informed 3-column elder interview kits
+- `open-archives-and-books` — OpenArchieven.nl, Official UK Gazettes, Internet Archive full-text & reverse street-address OCR, Europeana, Wikidata, and 15 brick-wall playbooks
+
+### Universal Family Reunification & Global Diaspora / Displaced Communities
+- `family-reunification-and-tracing-bridge` — Universal trauma-informed family reunification workflow & live CLI (`last-seen` post-slavery ads, `find-and-connect` Australia Stolen Generations, `ia-missing` OCR, 10-crisis official mediated tracing router: ICRC, Arolsen 64k+ Child Search Branch, Magen David Adom, DRK Suchdienst, Link-Up, NCRC Korea, Abuelas/CONADI)
+- `jewish-holocaust-and-diaspora-genealogy` — Global Jewish genealogy & Nazi-persecution reunification across 18 regions worldwide (live Austria DÖW, Czech/Terezín Holocaust.cz, Italy/Libya CDEC, Netherlands OpenArchieven, Routes to Roots, JRI-Poland Legacy, AGAD, LitvakSIG, Gesher Galicia, Mizrahi/Sephardi/Beta Israel/escape corridors)
+- `african-american-and-african-diaspora-genealogy` — Breaking the 1870 US brick wall (Freedmen's Bureau, Freedman's Bank, USCT pensions, FamilySearch Full-Text Search, live `last-seen`), British `T 71`, French ANOM 1848, live `openarch-suriname`, Black Loyalists, Afro-Brazilian slavery firewall, and continental African oral/mission lineages
+- `indigenous-native-american-and-first-nations-genealogy` — Sovereignty-first research across US BIA/Dawes/Guion Miller & live `carlisle` boarding-school files, Canada First Nations/Métis Scrip/Inuit Disc Numbers, Australia Stolen Generations (AIATSIS, Link-Up, live `find-and-connect`), NZ Māori *Whakapapa*, and Latin American *libros de indios* (strict anti-DNA-enrollment firewall)
+- `middle-eastern-armenian-romani-and-post-soviet-genealogy` — 1915–23 Armenian/Assyrian/Pontic Greek (*Houshamadyan*, OFPRA *Nansen*, Near East Relief, Greek *GAK*), Romani/Sinti *Porajmos* (Auschwitz *Hauptbücher*, live DÖW Austria CLI, Arolsen, RHF), Arab/Levantine/Ottoman *Nüfus*/UNRWA/*Mahjar*, and Post-Soviet/Slavic/Baltic/*Ostarbeiter*/*Volksdeutsche* EWZ
+- `east-and-southeast-asian-genealogy` — Chinese *Jiapu* & Exclusion/Paper Son files, Korean *Bon-gwan*/*Hojeok*/*Jokbo* & July 2025 NCRC unified adoption hub, Japanese *Koseki*/WRA/Densho + era converter, Vietnamese/Cambodian/Lao/Hmong refugee camps, and Filipino 1849 *Clavería Decree*
+- `indian-south-asian-genealogy` — British India Office (`IOR/N`, `IOR/L/MIL/14`, live FIBIS), *panda bahi* pilgrimage ledgers, revenue *shajra nasab* pedigrees, indentured diaspora (Fiji 60,965 passes, live Suriname 34,000+ index, Mauritius/Caribbean/Natal), and 1947 Partition
+- `thai-lineage-genealogy` — 1913 Surname Act, *amphoe/khet* civil & *tabien baan* (`Tor Ror 14/12`), Buddhist/Rattanakosin Era calendar conversions, cremation volumes, and Chinese-Thai *sae*/*zupu* bridges
+
+### Americas, Commonwealth & European Primary-Archive Bridges
+- `us-vital-census-bridge` — live NARA 1950 Census JSON/IIIF API, $O(\log N)$ binary-search OCR over state vital-index PDFs, and emigrant-sibling bridge
+- `colonial-american-and-us-state-records` — live NARA/IA US local histories, all 50 US states + DC vital/census/1890-substitute database, exact NARA Soundex/Miracode/NYSIIS/D-M coding, and DAR/Mayflower anti-myth firewall
+- `canadian-australian-nz-commonwealth-genealogy` — live DigitalNZ (5.51M Papers Past + Cenotaph), live Queensland State Archives Wills/Immigrants/Convicts, Canada/AU/NZ censuses, Convict Indents, and 13-jurisdiction statutory privacy calculator
+- `latin-american-caribbean-and-hispanic-genealogy` — Dual-surname (`paterno + materno`) parser, Catholic 4-grandparent baptisms & *dispensas*, Mexico/PR/Cuba/DR/Brazil (CNJ *matrícula*/processo/orthography)/Argentina (CEMLA + *Abuelas*/CONADI), Andes & Central America
+- `uk-england-wales-scotland-genealogy` — live UK Gazettes, DNB Wikisource & Wikidata UK, GRO reference decoding, Scotland 1855 Golden Year, Lady Day/Regnal years, and Welsh patronymic/1841-rounding firewalls
+- `ulster-scots-genealogy` — live PRONI Will Calendars, Registry of Deeds Ireland (1708–1929 fire survivor), HistoricGraves, IGP-Web drift scans, and Scottish Lowland → Ulster bridges
+- `german-austrian-swiss-dach-genealogy` — live Matricula Online, German Wikisource ADB/BLKÖ, lobid GND + Swisstopo BFS, DNB SRU *Ortssippenbücher*, Kurrentschrift variants, PStG privacy windows, and WWII anti-myth firewall
+- `french-belgian-francophone-genealogy` — live MatchID INSEE French Deaths (27M+, 1970–present), French GeoAPI communes, exact bidirectional French Republican Calendar, Quebec *dit*-names, Belgium & Swiss *Bourgeoisie*
+- `dutch-flemish-benelux-genealogy` — live KB Delpher SRU + `:ocr`, PDOK NL + Vlaanderen Geopunt, *tussenvoegsel* & patronymic splitting, 100/75/50 privacy windows, Dutch Colonial Corridors, and 1811 Napoleonic surname firewall
+- `nordic-scandinavian-genealogy` — live Sweden Riksarkivet CC0, National Library of Norway (*bygdebøker*), LIBRIS Sweden (*släktböcker*), patronymic/farm-name/soldier-name shifting across SE/NO/DK/FI/IS
+- `polish-ukrainian-czech-central-european-genealogy` — live Matricula, Czech Kramerius 5 OCR, Wikidata 14-language exonyms, 11-region Austrian/Prussian/Russian partition router, and 85-term multilingual vital decoder + feminine suffix un-inflector
+- `iberian-spanish-portuguese-genealogy` — live Portuguese GeoAPI (3,259 *freguesias*), Wikidata, Europeana, Arquivo.pt, 87-term Iberian paleography decoder, and Spain/Portugal/Azores/Madeira archive routing
+- `italian-state-archives-genealogy` — Southern Italian pre-1861 dialect, live Salerno/Cosenza/Messina *Liste di Leva* & *Ruoli Matricolari*, Cognomix commune micro-geolocation, and `ItalianParishRecords.org` Drive scans
+- `greek-balkan-and-mediterranean-genealogy` — live Wikidata/Europeana/IA Balkan searches, country-by-country Julian-to-Gregorian math (Greece 1923, Bulgaria 1916, Romania/Serbia 1919), Greek/Balkan surname decoder, and *Mitroo Arrenon*/Malta/Asia Minor routing
 
 ## Workflow
 
