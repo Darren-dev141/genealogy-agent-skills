@@ -1,0 +1,1501 @@
+#!/usr/bin/env python3
+# Copyright 2026 Jacob Cuthbertson (@ItsCuthulhu)
+# Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+#
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
+"""Stdlib-only CLI for DNA & Genetic Genealogy Methodology.
+
+Subcommands:
+  cm-relationship  Shared cM Project v4.0 empirical relationship lookup, HIR/FIR, Double-Cousin & Endogamy flags
+  leeds-cluster    Deterministic Dana Leeds Method clustering (70-400 cM) with overlap & endogamy-hairball detection
+  xdna-filter      Exact X-DNA Ahnentafel inheritance filter (no consecutive males) and ancestor path prover
+  wato-plan        Genetic Genealogy WATO/Mirror-Tree/Y-DNA/mtDNA research plan with NPE & anti-myth firewalls
+
+Writes structured UTF-8 JSON to --output (or stdout if --output is omitted).
+Never scrapes or bypasses AncestryDNA, 23andMe, MyHeritage, GEDmatch, or FTDNA login walls.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from typing import Any
+
+
+# =============================================================================
+# Shared cM Project v4.0 Empirical Relationship Table (Blaine Bettinger / DNA Painter)
+# Source status: DOCUMENTED reference model (no live scraping).
+# =============================================================================
+SHARED_CM_V4_TABLE: list[dict[str, Any]] = [
+    {
+        'relationship': 'Parent / Child',
+        'code': 'PC',
+        'avg_cm': 3485.0,
+        'min_cm': 2376.0,
+        'max_cm': 3720.0,
+        'typical_min_cm': 3330.0,
+        'typical_max_cm': 3720.0,
+        'generation_delta': 1,
+        'category': 'lineal',
+        'half_or_double': 'full',
+        'notes': 'Shares ~100% HIR and ~0% FIR (unless parents are closely related).',
+    },
+    {
+        'relationship': 'Full Sibling',
+        'code': 'FS',
+        'avg_cm': 2613.0,
+        'min_cm': 1613.0,
+        'max_cm': 3488.0,
+        'typical_min_cm': 2209.0,
+        'typical_max_cm': 3384.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'full',
+        'notes': 'Exhibits ~25% Fully Identical Regions (FIR) and ~50% HIR; matches both parents\' lines.',
+    },
+    {
+        'relationship': 'Half Sibling',
+        'code': 'HS',
+        'avg_cm': 1759.0,
+        'min_cm': 1160.0,
+        'max_cm': 2436.0,
+        'typical_min_cm': 1320.0,
+        'typical_max_cm': 2134.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'half',
+        'notes': 'Shares ~0% FIR; matches only through the one shared parent.',
+    },
+    {
+        'relationship': 'Grandparent / Grandchild',
+        'code': 'GP/GC',
+        'avg_cm': 1754.0,
+        'min_cm': 984.0,
+        'max_cm': 2462.0,
+        'typical_min_cm': 1156.0,
+        'typical_max_cm': 2311.0,
+        'generation_delta': 2,
+        'category': 'lineal',
+        'half_or_double': 'full',
+        'notes': 'Lineal 2-generation gap; shares ~0% FIR.',
+    },
+    {
+        'relationship': 'Aunt / Uncle / Niece / Nephew',
+        'code': 'A/U/N',
+        'avg_cm': 1741.0,
+        'min_cm': 1201.0,
+        'max_cm': 2282.0,
+        'typical_min_cm': 1349.0,
+        'typical_max_cm': 2175.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Typically 15-40 years age difference, though wide sibling spans can make an aunt/uncle younger than a niece/nephew.',
+    },
+    {
+        'relationship': '3/4 Sibling',
+        'code': '3/4S',
+        'avg_cm': 1750.0,
+        'min_cm': 1200.0,
+        'max_cm': 2250.0,
+        'typical_min_cm': 1450.0,
+        'typical_max_cm': 2080.0,
+        'generation_delta': 0,
+        'category': 'double_or_complex',
+        'half_or_double': 'complex',
+        'notes': 'Share one parent while the other parents are full siblings (or parent/child); shows FIR unlike Half Sibling.',
+    },
+    {
+        'relationship': 'Double 1st Cousin',
+        'code': 'D1C',
+        'avg_cm': 1732.0,
+        'min_cm': 1150.0,
+        'max_cm': 2250.0,
+        'typical_min_cm': 1400.0,
+        'typical_max_cm': 2050.0,
+        'generation_delta': 0,
+        'category': 'double_or_complex',
+        'half_or_double': 'double',
+        'notes': 'Two pairs of siblings marry; shares ~25% DNA with ~6.25% FIR, mimicking Half Sibling or Aunt/Uncle totals.',
+    },
+    {
+        'relationship': 'Great-Grandparent / Great-Grandchild',
+        'code': 'GGP/GGC',
+        'avg_cm': 887.0,
+        'min_cm': 485.0,
+        'max_cm': 1486.0,
+        'typical_min_cm': 600.0,
+        'typical_max_cm': 1250.0,
+        'generation_delta': 3,
+        'category': 'lineal',
+        'half_or_double': 'full',
+        'notes': 'Lineal 3-generation gap (typically 55-100+ years age difference).',
+    },
+    {
+        'relationship': 'Half Aunt / Half Uncle / Half Niece / Half Nephew',
+        'code': 'HA/HU/HN',
+        'avg_cm': 871.0,
+        'min_cm': 492.0,
+        'max_cm': 1315.0,
+        'typical_min_cm': 577.0,
+        'typical_max_cm': 1160.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Descends through one half-sibling pair.',
+    },
+    {
+        'relationship': '1st Cousin',
+        'code': '1C',
+        'avg_cm': 866.0,
+        'min_cm': 396.0,
+        'max_cm': 1397.0,
+        'typical_min_cm': 553.0,
+        'typical_max_cm': 1225.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'full',
+        'notes': 'Shares one set of grandparents.',
+    },
+    {
+        'relationship': 'Great-Aunt / Great-Uncle / Great-Niece / Great-Nephew',
+        'code': 'GA/GU/GN',
+        'avg_cm': 850.0,
+        'min_cm': 330.0,
+        'max_cm': 1467.0,
+        'typical_min_cm': 490.0,
+        'typical_max_cm': 1200.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Full sibling of a grandparent (or grandchild of a full sibling).',
+    },
+    {
+        'relationship': 'Double 2nd Cousin',
+        'code': 'D2C',
+        'avg_cm': 458.0,
+        'min_cm': 190.0,
+        'max_cm': 780.0,
+        'typical_min_cm': 280.0,
+        'typical_max_cm': 640.0,
+        'generation_delta': 0,
+        'category': 'double_or_complex',
+        'half_or_double': 'double',
+        'notes': 'Cousinship through two independent ancestral couples; overlaps Half 1C and 1C1R.',
+    },
+    {
+        'relationship': 'Half 1st Cousin',
+        'code': 'Half 1C',
+        'avg_cm': 449.0,
+        'min_cm': 156.0,
+        'max_cm': 979.0,
+        'typical_min_cm': 215.0,
+        'typical_max_cm': 700.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'half',
+        'notes': 'Shares only ONE grandparent (half-sibling parents).',
+    },
+    {
+        'relationship': 'Great-Great-Grandparent / Great-Great-Grandchild',
+        'code': '2GGP/2GGC',
+        'avg_cm': 444.0,
+        'min_cm': 180.0,
+        'max_cm': 880.0,
+        'typical_min_cm': 260.0,
+        'typical_max_cm': 650.0,
+        'generation_delta': 4,
+        'category': 'lineal',
+        'half_or_double': 'full',
+        'notes': 'Lineal 4-generation gap; rare in living testers except very long-lived/young-parent lineages.',
+    },
+    {
+        'relationship': '1st Cousin Once Removed',
+        'code': '1C1R',
+        'avg_cm': 433.0,
+        'min_cm': 102.0,
+        'max_cm': 980.0,
+        'typical_min_cm': 220.0,
+        'typical_max_cm': 680.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Child of a 1st cousin, or 1st cousin of a parent.',
+    },
+    {
+        'relationship': 'Half Great-Aunt / Half Great-Uncle / Half Great-Niece / Half Great-Nephew',
+        'code': 'HGA/HGU/HGN',
+        'avg_cm': 431.0,
+        'min_cm': 184.0,
+        'max_cm': 668.0,
+        'typical_min_cm': 250.0,
+        'typical_max_cm': 600.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Half-sibling of a grandparent (or grandchild of a half-sibling).',
+    },
+    {
+        'relationship': 'Great-Great-Aunt / Great-Great-Uncle / Great-Great-Niece / Great-Great-Nephew',
+        'code': 'GGA/GGU/GGN',
+        'avg_cm': 420.0,
+        'min_cm': 184.0,
+        'max_cm': 668.0,
+        'typical_min_cm': 250.0,
+        'typical_max_cm': 590.0,
+        'generation_delta': 3,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Full sibling of a great-grandparent (or great-grandchild of a full sibling).',
+    },
+    {
+        'relationship': '2nd Cousin',
+        'code': '2C',
+        'avg_cm': 229.0,
+        'min_cm': 41.0,
+        'max_cm': 592.0,
+        'typical_min_cm': 100.0,
+        'typical_max_cm': 400.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'full',
+        'notes': 'Shares one set of great-grandparents; prime anchor range for the Dana Leeds Method.',
+    },
+    {
+        'relationship': 'Half 1st Cousin Once Removed',
+        'code': 'Half 1C1R',
+        'avg_cm': 224.0,
+        'min_cm': 62.0,
+        'max_cm': 469.0,
+        'typical_min_cm': 100.0,
+        'typical_max_cm': 360.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Child of a Half 1C, or Half 1C of a parent.',
+    },
+    {
+        'relationship': '1st Cousin Twice Removed',
+        'code': '1C2R',
+        'avg_cm': 221.0,
+        'min_cm': 33.0,
+        'max_cm': 471.0,
+        'typical_min_cm': 95.0,
+        'typical_max_cm': 375.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Grandchild of a 1st cousin, or 1st cousin of a grandparent.',
+    },
+    {
+        'relationship': 'Half Great-Great-Aunt / Half Great-Great-Uncle / Half Great-Great-Niece / Half Great-Great-Nephew',
+        'code': 'HGGA/HGGU/HGGN',
+        'avg_cm': 210.0,
+        'min_cm': 70.0,
+        'max_cm': 390.0,
+        'typical_min_cm': 115.0,
+        'typical_max_cm': 310.0,
+        'generation_delta': 3,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Half-sibling of a great-grandparent (or great-grandchild of a half-sibling).',
+    },
+    {
+        'relationship': 'Half 1st Cousin Twice Removed',
+        'code': 'Half 1C2R',
+        'avg_cm': 125.0,
+        'min_cm': 16.0,
+        'max_cm': 285.0,
+        'typical_min_cm': 45.0,
+        'typical_max_cm': 210.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Grandchild of a Half 1C, or Half 1C of a grandparent.',
+    },
+    {
+        'relationship': '2nd Cousin Once Removed',
+        'code': '2C1R',
+        'avg_cm': 122.0,
+        'min_cm': 14.0,
+        'max_cm': 353.0,
+        'typical_min_cm': 40.0,
+        'typical_max_cm': 220.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Child of a 2nd cousin, or 2nd cousin of a parent.',
+    },
+    {
+        'relationship': 'Half 2nd Cousin',
+        'code': 'Half 2C',
+        'avg_cm': 120.0,
+        'min_cm': 10.0,
+        'max_cm': 325.0,
+        'typical_min_cm': 40.0,
+        'typical_max_cm': 215.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'half',
+        'notes': 'Shares only ONE great-grandparent.',
+    },
+    {
+        'relationship': '1st Cousin 3x Removed',
+        'code': '1C3R',
+        'avg_cm': 117.0,
+        'min_cm': 25.0,
+        'max_cm': 238.0,
+        'typical_min_cm': 45.0,
+        'typical_max_cm': 200.0,
+        'generation_delta': 3,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Great-grandchild of a 1st cousin, or 1st cousin of a great-grandparent.',
+    },
+    {
+        'relationship': '3rd Cousin',
+        'code': '3C',
+        'avg_cm': 73.0,
+        'min_cm': 0.0,
+        'max_cm': 234.0,
+        'typical_min_cm': 20.0,
+        'typical_max_cm': 145.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'full',
+        'notes': 'Shares one set of 2x great-grandparents (~10% of biological 3Cs share 0 detectable cM).',
+    },
+    {
+        'relationship': '2nd Cousin Twice Removed',
+        'code': '2C2R',
+        'avg_cm': 71.0,
+        'min_cm': 0.0,
+        'max_cm': 244.0,
+        'typical_min_cm': 20.0,
+        'typical_max_cm': 140.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Grandchild of a 2C, or 2C of a grandparent.',
+    },
+    {
+        'relationship': 'Half 2nd Cousin Once Removed',
+        'code': 'Half 2C1R',
+        'avg_cm': 66.0,
+        'min_cm': 0.0,
+        'max_cm': 190.0,
+        'typical_min_cm': 20.0,
+        'typical_max_cm': 130.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Child of a Half 2C, or Half 2C of a parent.',
+    },
+    {
+        'relationship': '3rd Cousin Once Removed',
+        'code': '3C1R',
+        'avg_cm': 48.0,
+        'min_cm': 0.0,
+        'max_cm': 192.0,
+        'typical_min_cm': 12.0,
+        'typical_max_cm': 105.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Child of a 3C, or 3C of a parent.',
+    },
+    {
+        'relationship': 'Half 3rd Cousin',
+        'code': 'Half 3C',
+        'avg_cm': 48.0,
+        'min_cm': 0.0,
+        'max_cm': 168.0,
+        'typical_min_cm': 12.0,
+        'typical_max_cm': 100.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'half',
+        'notes': 'Shares only ONE 2x great-grandparent.',
+    },
+    {
+        'relationship': 'Half 2nd Cousin Twice Removed',
+        'code': 'Half 2C2R',
+        'avg_cm': 48.0,
+        'min_cm': 0.0,
+        'max_cm': 120.0,
+        'typical_min_cm': 12.0,
+        'typical_max_cm': 95.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Grandchild of a Half 2C, or Half 2C of a grandparent.',
+    },
+    {
+        'relationship': 'Half 3rd Cousin Once Removed',
+        'code': 'Half 3C1R',
+        'avg_cm': 37.0,
+        'min_cm': 0.0,
+        'max_cm': 139.0,
+        'typical_min_cm': 8.0,
+        'typical_max_cm': 80.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'half',
+        'notes': 'Child of a Half 3C, or Half 3C of a parent.',
+    },
+    {
+        'relationship': '3rd Cousin Twice Removed',
+        'code': '3C2R',
+        'avg_cm': 36.0,
+        'min_cm': 0.0,
+        'max_cm': 166.0,
+        'typical_min_cm': 8.0,
+        'typical_max_cm': 80.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Grandchild of a 3C, or 3C of a grandparent.',
+    },
+    {
+        'relationship': '4th Cousin',
+        'code': '4C',
+        'avg_cm': 35.0,
+        'min_cm': 0.0,
+        'max_cm': 139.0,
+        'typical_min_cm': 8.0,
+        'typical_max_cm': 75.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'full',
+        'notes': 'Shares 3x great-grandparents (~50% of biological 4Cs share 0 detectable cM).',
+    },
+    {
+        'relationship': '4th Cousin Once Removed',
+        'code': '4C1R',
+        'avg_cm': 28.0,
+        'min_cm': 0.0,
+        'max_cm': 126.0,
+        'typical_min_cm': 6.0,
+        'typical_max_cm': 60.0,
+        'generation_delta': 1,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Child of a 4C, or 4C of a parent.',
+    },
+    {
+        'relationship': 'Half 4th Cousin',
+        'code': 'Half 4C',
+        'avg_cm': 25.0,
+        'min_cm': 0.0,
+        'max_cm': 95.0,
+        'typical_min_cm': 6.0,
+        'typical_max_cm': 55.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'half',
+        'notes': 'Shares only ONE 3x great-grandparent.',
+    },
+    {
+        'relationship': '5th Cousin',
+        'code': '5C',
+        'avg_cm': 25.0,
+        'min_cm': 0.0,
+        'max_cm': 117.0,
+        'typical_min_cm': 6.0,
+        'typical_max_cm': 55.0,
+        'generation_delta': 0,
+        'category': 'collateral_same_gen',
+        'half_or_double': 'full',
+        'notes': 'Shares 4x great-grandparents (>70% of biological 5Cs share 0 detectable cM; high pile-up/IBS risk under 15 cM).',
+    },
+    {
+        'relationship': '4th Cousin Twice Removed',
+        'code': '4C2R',
+        'avg_cm': 22.0,
+        'min_cm': 0.0,
+        'max_cm': 93.0,
+        'typical_min_cm': 5.0,
+        'typical_max_cm': 50.0,
+        'generation_delta': 2,
+        'category': 'collateral_removed',
+        'half_or_double': 'full',
+        'notes': 'Grandchild of a 4C, or 4C of a grandparent.',
+    },
+    {
+        'relationship': '5th Cousin Once Removed / 6th Cousin / More Distant',
+        'code': '5C1R / 6C+',
+        'avg_cm': 18.0,
+        'min_cm': 0.0,
+        'max_cm': 75.0,
+        'typical_min_cm': 5.0,
+        'typical_max_cm': 45.0,
+        'generation_delta': 0,
+        'category': 'distant',
+        'half_or_double': 'full_or_half',
+        'notes': 'Verify single small segments (<15 cM) via chromosome triangulation; high false-positive / IBS risk below 10 cM.',
+    },
+]
+
+
+def _score_likelihood_bucket(cm: float, row: dict[str, Any]) -> tuple[str, float]:
+    """Deterministically bucket a cM match into High / Moderate / Tail and return a sort score."""
+    avg = row['avg_cm']
+    lo = row['min_cm']
+    hi = row['max_cm']
+    typ_lo = row['typical_min_cm']
+    typ_hi = row['typical_max_cm']
+
+    # Asymmetric normalized distance from empirical average
+    if cm >= avg:
+        denom = max(hi - avg, 1.0)
+        norm_dist = (cm - avg) / denom
+    else:
+        denom = max(avg - lo, 1.0)
+        norm_dist = (avg - cm) / denom
+
+    if typ_lo <= cm <= typ_hi:
+        if norm_dist <= 0.50:
+            bucket = 'High'
+        else:
+            bucket = 'Moderate'
+    elif norm_dist <= 0.72:
+        bucket = 'Moderate'
+    else:
+        bucket = 'Tail'
+
+    # Sort score: closer to empirical avg and tighter typical fit ranks higher
+    bucket_rank = {'High': 3, 'Moderate': 2, 'Tail': 1}[bucket]
+    closeness = max(0.0, 1.0 - norm_dist)
+    return bucket, round(bucket_rank * 10.0 + closeness, 4)
+
+
+def _assess_age_diff(age_diff: int | None, row: dict[str, Any]) -> str | None:
+    if age_diff is None:
+        return None
+    abs_diff = abs(age_diff)
+    gen_delta = row['generation_delta']
+    code = row['code']
+
+    if gen_delta == 0:
+        if abs_diff <= 22:
+            return f'Plausible (same-generation relationship; {abs_diff} yr age gap)'
+        if abs_diff <= 40:
+            return f'Possible with wide sibling/parent ages ({abs_diff} yr age gap)'
+        return f'Unlikely for same-generation {code} ({abs_diff} yr age gap; check multi-generation/half-sibling spans)'
+    if gen_delta == 1:
+        if code == 'PC':
+            if 13 <= abs_diff <= 65:
+                return f'Plausible for Parent/Child ({abs_diff} yr age gap)'
+            return f'Biologically implausible/rare for Parent/Child ({abs_diff} yr age gap)'
+        # A/U/N, 1C1R, 2C1R, etc.
+        if 8 <= abs_diff <= 50:
+            return f'Plausible for 1-generation offset ({abs_diff} yr age gap)'
+        return f'Possible (wide family span; {abs_diff} yr age gap)'
+    if gen_delta == 2:
+        if abs_diff >= 32:
+            return f'Plausible for 2-generation offset ({abs_diff} yr age gap)'
+        if abs_diff >= 18:
+            return f'Possible for 2-generation collateral ({code}; {abs_diff} yr age gap), tight for direct GP/GC'
+        return f'Unlikely for direct 2-generation offset ({abs_diff} yr age gap)'
+    if gen_delta >= 3:
+        if abs_diff >= 48:
+            return f'Plausible for {gen_delta}-generation offset ({abs_diff} yr age gap)'
+        return f'Tight/Unlikely for {gen_delta}-generation lineal gap ({abs_diff} yr age gap), check collateral removed cousins'
+    return None
+
+
+def cmd_cm_relationship(args: argparse.Namespace) -> dict[str, Any]:
+    cm = float(args.cm)
+    if cm < 0:
+        raise ValueError('--cm must be non-negative.')
+    segments = args.segments
+    longest_seg = args.longest_segment
+    if segments is not None and segments <= 0:
+        raise ValueError('--segments must be a positive integer.')
+    if longest_seg is not None and longest_seg < 0:
+        raise ValueError('--longest-segment must be non-negative.')
+
+    avg_seg_len = round(cm / segments, 2) if (segments is not None and segments > 0) else None
+
+    # Endogamy inflation detection
+    endogamy_reasons: list[str] = []
+    if args.endogamy:
+        endogamy_reasons.append('--endogamy flag explicitly set by researcher.')
+    if cm > 100.0 and longest_seg is not None and longest_seg < 15.0:
+        endogamy_reasons.append(
+            f'Total shared DNA ({cm:.1f} cM > 100 cM) with small longest segment '
+            f'({longest_seg:.1f} cM < 15.0 cM) indicates accumulated small IBD segments from endogamy or pedigree collapse.'
+        )
+    if cm > 70.0 and avg_seg_len is not None and avg_seg_len < 8.5 and (segments or 0) >= 8:
+        endogamy_reasons.append(
+            f'High segment fragmentation ({segments} segments averaging {avg_seg_len:.2f} cM/segment < 8.5 cM) '
+            'signals likely endogamy inflation.'
+        )
+    if longest_seg is not None and cm > 0 and longest_seg > cm:
+        raise ValueError('--longest-segment cannot exceed total --cm.')
+
+    endogamy_warning = bool(endogamy_reasons)
+
+    # Check diploid / identical twin scale (>3720 cM)
+    special_notes: list[str] = []
+    if cm > 3720.0:
+        special_notes.append(
+            f'{cm:.1f} cM exceeds the single-copy (~3720 cM) Parent/Child ceiling. '
+            'This usually indicates an Identical Twin / Self comparison on a diploid-reporting platform '
+            '(e.g., 23andMe ~6800-7200 cM total) or a duplicated/X-included upload.'
+        )
+
+    candidates: list[dict[str, Any]] = []
+    for row in SHARED_CM_V4_TABLE:
+        if row['min_cm'] <= cm <= row['max_cm']:
+            bucket, sort_score = _score_likelihood_bucket(cm, row)
+            entry = {
+                'relationship': row['relationship'],
+                'code': row['code'],
+                'likelihood_bucket': bucket,
+                'empirical_avg_cm': row['avg_cm'],
+                'empirical_min_cm': row['min_cm'],
+                'empirical_max_cm': row['max_cm'],
+                'typical_range_cm': [row['typical_min_cm'], row['typical_max_cm']],
+                'generation_delta': row['generation_delta'],
+                'half_or_double': row['half_or_double'],
+                'notes': row['notes'],
+                '_sort_score': sort_score,
+            }
+            age_note = _assess_age_diff(args.age_diff, row)
+            if age_note:
+                entry['age_diff_assessment'] = age_note
+            candidates.append(entry)
+
+    candidates.sort(key=lambda x: (-x['_sort_score'], abs(cm - x['empirical_avg_cm'])))
+    for item in candidates:
+        item.pop('_sort_score', None)
+
+    # Specific forensic flags
+    flags: list[dict[str, Any]] = []
+    codes_present = {c['code'] for c in candidates}
+
+    if ('PC' in codes_present and 'FS' in codes_present) or (2200.0 <= cm <= 3720.0):
+        flags.append({
+            'flag': 'FULL_SIBLING_VS_PARENT_CHILD_HIR_FIR_CHECK',
+            'severity': 'CRITICAL',
+            'message': (
+                'Range overlaps Parent/Child vs. Full Sibling. Check Fully Identical Regions (FIR) vs. Half-Identical Regions (HIR): '
+                'Parent/Child shares ~100% HIR and ~0% FIR; Full Siblings share ~25% FIR and ~50% HIR. '
+                'On platforms without a chromosome browser (e.g., AncestryDNA), check Shared Matches: '
+                'a Full Sibling matches BOTH maternal and paternal grandparents\' lines, while a Parent matches only ONE side (unless parents are related).'
+            ),
+        })
+
+    if {'HS', 'GP/GC', 'A/U/N'} & codes_present and cm >= 1150.0:
+        flags.append({
+            'flag': 'HALF_SIBLING_VS_AUNT_UNCLE_VS_GRANDPARENT_VS_DOUBLE_1C',
+            'severity': 'HIGH',
+            'message': (
+                'The ~1200-2300 cM (~25% DNA) band spans Grandparent/Grandchild, Aunt/Uncle/Niece/Nephew, '
+                'Half Sibling, 3/4 Sibling, and Double 1st Cousin. Use age difference, shared match clustering '
+                '(one parental side vs. both for D1C / 3/4 Sibling), X-DNA rules, and FIR presence (D1C / 3/4 Sibling show FIR; Half Sibling/GP/A/U do not).'
+            ),
+        })
+
+    if any(c['half_or_double'] in ('half', 'double', 'complex') for c in candidates):
+        flags.append({
+            'flag': 'HALF_VS_FULL_VS_DOUBLE_COUSIN_CHECK',
+            'severity': 'INFO',
+            'message': (
+                'Candidate list includes both full and half/double relationships (e.g., Half 1C mirrors 1C1R ~433-449 cM; '
+                'Half 2C mirrors 2C1R ~120-122 cM; Double 2C mirrors 1C1R ~458 cM). Always test whether shared matches '
+                'descend from BOTH ancestors of a couple (full) or only ONE ancestor (half).'
+            ),
+        })
+
+    if cm < 15.0:
+        flags.append({
+            'flag': 'SMALL_SEGMENT_IBS_PILEUP_RISK',
+            'severity': 'WARNING',
+            'message': (
+                'Total shared DNA under 15 cM carries elevated risk of Identical-By-State (IBS) chance sharing or '
+                'population pile-up regions. Require segment triangulation across >=3 descendants of the proposed MRCA before using as evidence.'
+            ),
+        })
+
+    if endogamy_warning:
+        flags.append({
+            'flag': 'ENDOGAMY_INFLATION_WARNING',
+            'severity': 'WARNING',
+            'message': (
+                'Endogamy / pedigree-collapse inflation detected! Total cM likely aggregates multiple distant ancestral paths '
+                'rather than a single recent relationship. Treat relationship estimates as shifted closer than true MRCA distance; '
+                're-evaluate using ONLY longest-segment length (>=15-20 cM) and segments >=15 cM (e.g., GEDmatch or DNA Painter).'
+            ),
+            'reasons': endogamy_reasons,
+        })
+
+    return {
+        'tool': 'cm-relationship (Shared cM Project v4.0 Reference Engine)',
+        'status': 'VERIFIED_DETERMINISTIC_MATH',
+        'reference_source': {
+            'name': 'Shared cM Project v4.0 (Blaine Bettinger / DNA Painter)',
+            'access_status': 'DOCUMENTED (empirical ranges embedded; no external portal scraped)',
+            'url': 'https://dnapainter.com/tools/sharedcmv4',
+        },
+        'inputs': {
+            'cm': cm,
+            'segments': segments,
+            'longest_segment_cm': longest_seg,
+            'avg_segment_cm': avg_seg_len,
+            'endogamy_flag': bool(args.endogamy),
+            'age_diff': args.age_diff,
+        },
+        'endogamy_inflation_warning': endogamy_warning,
+        'endogamy_reasons': endogamy_reasons,
+        'special_notes': special_notes,
+        'forensic_flags': flags,
+        'candidate_count': len(candidates),
+        'candidates': candidates,
+        'gps_rule': (
+            'Autosomal cM ranges generate hypotheses only. Confirm biological vs. adoptive/half/double relationships '
+            'with Shared Match clustering, chromosome triangulation where available, and primary documentary records.'
+        ),
+    }
+
+
+# =============================================================================
+# 2. Dana Leeds Method Clustering (70-400 cM)
+# =============================================================================
+SYNTHETIC_LEEDS_DEMO: list[dict[str, Any]] = [
+    # Excluded >400 cM close relatives
+    {'id': 'M01', 'cm': 865.0, 'shared_with': ['M03', 'M04', 'M07', 'M08'], 'known_surname': 'Cuthbertson (1C - too close)'},
+    {'id': 'M02', 'cm': 445.0, 'shared_with': ['M10', 'M11'], 'known_surname': 'Napolitano (1C1R - too close)'},
+    # Cluster A: Paternal Grandfather line (Cuthbertson / Fife)
+    {'id': 'M03', 'cm': 285.0, 'shared_with': ['M04', 'M05', 'M06'], 'known_surname': 'Cuthbertson'},
+    {'id': 'M04', 'cm': 210.0, 'shared_with': ['M03', 'M05'], 'known_surname': 'Fife'},
+    {'id': 'M05', 'cm': 142.0, 'shared_with': ['M03', 'M04', 'M06'], 'known_surname': 'Cuthbertson'},
+    {'id': 'M06', 'cm': 96.0, 'shared_with': ['M03', 'M05'], 'known_surname': 'Unknown'},
+    # Cluster B: Paternal Grandmother line (Barton / Graham) + bridge M09 (double cousin / sibling marriage)
+    {'id': 'M07', 'cm': 248.0, 'shared_with': ['M08', 'M09'], 'known_surname': 'Barton'},
+    {'id': 'M08', 'cm': 174.0, 'shared_with': ['M07', 'M09'], 'known_surname': 'Graham'},
+    {'id': 'M09', 'cm': 158.0, 'shared_with': ['M03', 'M04', 'M07', 'M08'], 'known_surname': 'Barton-Fife (2-Line)'},
+    # Cluster C: Maternal Grandfather line (Napolitano / Francia)
+    {'id': 'M10', 'cm': 312.0, 'shared_with': ['M11', 'M12'], 'known_surname': 'Napolitano'},
+    {'id': 'M11', 'cm': 195.0, 'shared_with': ['M10', 'M12'], 'known_surname': 'Francia'},
+    {'id': 'M12', 'cm': 118.0, 'shared_with': ['M10', 'M11'], 'known_surname': 'Unknown'},
+    # Cluster D: Maternal Grandmother line (Trapani / Calderaro)
+    {'id': 'M13', 'cm': 230.0, 'shared_with': ['M14', 'M15'], 'known_surname': 'Trapani'},
+    {'id': 'M14', 'cm': 134.0, 'shared_with': ['M13', 'M15'], 'known_surname': 'Calderaro'},
+    {'id': 'M15', 'cm': 84.0, 'shared_with': ['M13', 'M14'], 'known_surname': 'Trapani'},
+    # Excluded <70 cM distant matches
+    {'id': 'M16', 'cm': 52.0, 'shared_with': ['M03'], 'known_surname': 'Cuthbertson (too distant)'},
+    {'id': 'M17', 'cm': 34.0, 'shared_with': ['M13'], 'known_surname': 'Trapani (too distant)'},
+]
+
+
+def _col_label(idx: int) -> str:
+    """Convert 0-based index to Excel-style column label: A..Z, AA.."""
+    label = ''
+    n = idx + 1
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        label = chr(65 + rem) + label
+    return label
+
+
+def cmd_leeds_cluster(args: argparse.Namespace) -> dict[str, Any]:
+    min_cm = float(args.min_cm)
+    max_cm = float(args.max_cm)
+    if min_cm < 0 or max_cm <= min_cm:
+        raise ValueError('--min-cm must be >= 0 and strictly less than --max-cm.')
+
+    if args.demo:
+        raw_matches = SYNTHETIC_LEEDS_DEMO
+        source_mode = 'synthetic_demo'
+    else:
+        with open(args.input, 'r', encoding='utf-8') as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict) and isinstance(loaded.get('matches'), list):
+            raw_matches = loaded['matches']
+        elif isinstance(loaded, list):
+            raw_matches = loaded
+        else:
+            raise ValueError('Input JSON must be a list of match objects or {"matches": [...]}.')
+        source_mode = f'file:{args.input}'
+
+    # Validate & normalize
+    normalized: dict[str, dict[str, Any]] = {}
+    for idx, item in enumerate(raw_matches):
+        if not isinstance(item, dict):
+            raise ValueError(f'Match at index {idx} is not a JSON object.')
+        mid = str(item.get('id', '')).strip()
+        if not mid:
+            raise ValueError(f'Match at index {idx} is missing required "id".')
+        if mid in normalized:
+            raise ValueError(f'Duplicate match id: {mid}')
+        cm_val = float(item['cm'])
+        shared_raw = item.get('shared_with') or []
+        if not isinstance(shared_raw, list):
+            raise ValueError(f'Match {mid} "shared_with" must be a list.')
+        normalized[mid] = {
+            'id': mid,
+            'cm': cm_val,
+            'shared_with_raw': [str(x).strip() for x in shared_raw if str(x).strip() and str(x).strip() != mid],
+            'known_surname': str(item.get('known_surname') or '').strip(),
+        }
+
+    excluded_close: list[dict[str, Any]] = []
+    excluded_distant: list[dict[str, Any]] = []
+    eligible: dict[str, dict[str, Any]] = {}
+
+    for mid, m in normalized.items():
+        if m['cm'] > max_cm:
+            excluded_close.append({
+                'id': mid,
+                'cm': m['cm'],
+                'known_surname': m['known_surname'],
+                'reason': f'Exceeds --max-cm ({max_cm:.1f} cM); close relatives bridge multiple grandparent clusters.',
+            })
+        elif m['cm'] < min_cm:
+            excluded_distant.append({
+                'id': mid,
+                'cm': m['cm'],
+                'known_surname': m['known_surname'],
+                'reason': f'Below --min-cm ({min_cm:.1f} cM); stochastic shared-match dropout creates false cluster splits.',
+            })
+        else:
+            eligible[mid] = m
+
+    excluded_close.sort(key=lambda x: (-x['cm'], x['id']))
+    excluded_distant.sort(key=lambda x: (-x['cm'], x['id']))
+
+    # Symmetrize adjacency among eligible matches
+    adj: dict[str, set[str]] = {mid: set() for mid in eligible}
+    symmetrized_links = 0
+    for mid, m in eligible.items():
+        for other in m['shared_with_raw']:
+            if other in eligible:
+                if mid not in eligible[other]['shared_with_raw']:
+                    symmetrized_links += 1
+                adj[mid].add(other)
+                adj[other].add(mid)
+
+    # Sort eligible matches by cM descending, id ascending
+    ordered_ids = sorted(eligible.keys(), key=lambda mid: (-eligible[mid]['cm'], mid))
+
+    # Deterministic Dana Leeds iterative column assignment
+    clusters: list[dict[str, Any]] = []
+    match_clusters: dict[str, list[str]] = {mid: [] for mid in ordered_ids}
+
+    for seed in ordered_ids:
+        if match_clusters[seed]:
+            continue
+        col_name = f'Column {_col_label(len(clusters))}'
+        members = [seed] + sorted(adj[seed], key=lambda x: (-eligible[x]['cm'], x))
+        for member in members:
+            if col_name not in match_clusters[member]:
+                match_clusters[member].append(col_name)
+        surnames = sorted({
+            eligible[m]['known_surname']
+            for m in members
+            if eligible[m]['known_surname'] and 'Unknown' not in eligible[m]['known_surname']
+        })
+        clusters.append({
+            'cluster': col_name,
+            'seed_match_id': seed,
+            'seed_cm': eligible[seed]['cm'],
+            'member_count': len(members),
+            'members': members,
+            'observed_surnames': surnames,
+        })
+
+    # Overlap & Endogamy Hairball Diagnostics
+    overlap_matches: list[dict[str, Any]] = []
+    gt2_bridge_count = 0
+    ge2_bridge_count = 0
+    for mid in ordered_ids:
+        cols = match_clusters[mid]
+        if len(cols) >= 2:
+            ge2_bridge_count += 1
+            is_gt2 = len(cols) > 2
+            if is_gt2:
+                gt2_bridge_count += 1
+            overlap_matches.append({
+                'id': mid,
+                'cm': eligible[mid]['cm'],
+                'known_surname': eligible[mid]['known_surname'],
+                'clusters': cols,
+                'cluster_count': len(cols),
+                'interpretation': (
+                    'Bridges >2 clusters (endogamy/pedigree-collapse or shared-match noise)'
+                    if is_gt2
+                    else 'Bridges 2 clusters (check Double Cousin, Half-Sibling of an ancestor, or sub-cluster of same grandparent line)'
+                ),
+            })
+
+    total_eligible = len(ordered_ids)
+    pct_gt2 = round((gt2_bridge_count / total_eligible) * 100.0, 2) if total_eligible > 0 else 0.0
+    pct_ge2 = round((ge2_bridge_count / total_eligible) * 100.0, 2) if total_eligible > 0 else 0.0
+    endogamy_hairball = pct_gt2 > 40.0
+
+    # Pairwise cluster overlap check (potential sub-clusters of the same grandparent line)
+    subcluster_merges: list[dict[str, Any]] = []
+    for i in range(len(clusters)):
+        for j in range(i + 1, len(clusters)):
+            set_i = set(clusters[i]['members'])
+            set_j = set(clusters[j]['members'])
+            inter = sorted(set_i & set_j)
+            if inter:
+                min_size = min(len(set_i), len(set_j))
+                overlap_ratio = len(inter) / min_size if min_size else 0.0
+                if overlap_ratio >= 0.50:
+                    subcluster_merges.append({
+                        'clusters': [clusters[i]['cluster'], clusters[j]['cluster']],
+                        'shared_members': inter,
+                        'overlap_ratio_of_smaller': round(overlap_ratio, 3),
+                        'note': 'High overlap (>=50%): likely two branches of the SAME grandparent couple rather than separate grandparents.',
+                    })
+
+    # Build Markdown & ASCII cluster matrices
+    col_names = [c['cluster'] for c in clusters]
+    short_cols = [_col_label(i) for i in range(len(clusters))]
+
+    md_header = '| Match ID | cM | Known Surname | ' + ' | '.join(short_cols) + ' | Notes |'
+    md_sep = '|---|---:|---|' + '|'.join([':---:' for _ in short_cols]) + '|---|'
+    md_rows = [md_header, md_sep]
+
+    id_w = max([len('Match')] + [len(mid) for mid in ordered_ids])
+    sur_w = max([len('Surname')] + [len(eligible[mid]['known_surname'] or '-') for mid in ordered_ids])
+    sur_w = min(sur_w, 28)
+    ascii_head = f"{'Match':<{id_w}}  {'cM':>6}  {'Surname':<{sur_w}}  " + ' '.join(f'{sc:^3}' for sc in short_cols) + '  Flags'
+    ascii_rows = [ascii_head, '-' * len(ascii_head)]
+
+    for mid in ordered_ids:
+        m = eligible[mid]
+        cols = set(match_clusters[mid])
+        surname_disp = (m['known_surname'] or '-')[:28]
+        marks = ['X' if cn in cols else '.' for cn in col_names]
+        note = ''
+        if len(cols) > 2:
+            note = 'BRIDGE >2 CLUSTERS'
+        elif len(cols) == 2:
+            note = '2-cluster overlap'
+        md_rows.append(
+            f"| {mid} | {m['cm']:.1f} | {surname_disp} | " + ' | '.join(marks) + f' | {note} |'
+        )
+        ascii_rows.append(
+            f"{mid:<{id_w}}  {m['cm']:>6.1f}  {surname_disp:<{sur_w}}  " + ' '.join(f'{mk:^3}' for mk in marks) + (f'  {note}' if note else '')
+        )
+
+    warnings: list[str] = []
+    if endogamy_hairball:
+        warnings.append(
+            f'ENDOGAMY HAIRBALL DETECTED: {pct_gt2:.1f}% ({gt2_bridge_count}/{total_eligible}) of eligible matches '
+            'bridge >2 clusters (threshold >40%). Raise --min-cm to 100-150 cM, filter by longest segment >=15 cM, '
+            'or separate maternal/paternal sides first (e.g., phased parent kit or SideView).'
+        )
+    if len(clusters) > 4 and not endogamy_hairball:
+        warnings.append(
+            f'Detected {len(clusters)} clusters (>4 grandparent lines). Extra columns often represent sub-branches of a '
+            'grandparent couple where distant cousins missed one seed match, OR pedigree collapse / half-grandparent lines.'
+        )
+
+    return {
+        'tool': 'leeds-cluster (Dana Leeds Method Deterministic Engine)',
+        'status': 'VERIFIED_DETERMINISTIC_CLUSTERING',
+        'is_synthetic_demo': bool(args.demo),
+        'demo_notice': (
+            'SYNTHETIC DEMO DATASET — fictional anonymized matches for testing the Dana Leeds Method.'
+            if args.demo else None
+        ),
+        'source': source_mode,
+        'parameters': {
+            'min_cm': min_cm,
+            'max_cm': max_cm,
+        },
+        'summary': {
+            'total_input_matches': len(normalized),
+            'eligible_matches': total_eligible,
+            'excluded_close_gt_max_cm': len(excluded_close),
+            'excluded_distant_lt_min_cm': len(excluded_distant),
+            'cluster_count': len(clusters),
+            'symmetrized_links_added': symmetrized_links,
+            'matches_in_ge_2_clusters': ge2_bridge_count,
+            'pct_in_ge_2_clusters': pct_ge2,
+            'matches_bridging_gt_2_clusters': gt2_bridge_count,
+            'pct_bridging_gt_2_clusters': pct_gt2,
+            'endogamy_hairball_detected': endogamy_hairball,
+        },
+        'warnings': warnings,
+        'clusters': clusters,
+        'subcluster_merge_candidates': subcluster_merges,
+        'multi_cluster_overlaps': overlap_matches,
+        'excluded_close_relatives': excluded_close,
+        'excluded_distant_matches': excluded_distant,
+        'cluster_matrix_markdown': '\n'.join(md_rows),
+        'cluster_matrix_ascii': '\n'.join(ascii_rows),
+    }
+
+
+# =============================================================================
+# 3. X-DNA Inheritance Filter (No Two Consecutive Males)
+# =============================================================================
+def _ahnentafel_path_info(ahn: int, tester_sex: str) -> dict[str, Any]:
+    if ahn < 1:
+        raise ValueError('Ahnentafel number must be >= 1.')
+    chain: list[int] = []
+    cur = ahn
+    while cur >= 1:
+        chain.append(cur)
+        if cur == 1:
+            break
+        cur //= 2
+
+    # chain goes from ancestor (ahn) down to tester (1)
+    sexes = [
+        tester_sex if num == 1 else ('M' if num % 2 == 0 else 'F')
+        for num in chain
+    ]
+
+    # Build genealogical path label (e.g., M -> F -> M)
+    rel_tokens: list[str] = []
+    for num in reversed(chain[:-1]):
+        rel_tokens.append('Father' if num % 2 == 0 else 'Mother')
+    rel_desc = 'Self' if ahn == 1 else "'s ".join(rel_tokens)
+    short_code = 'Self' if ahn == 1 else ''.join('F' if num % 2 == 0 else 'M' for num in reversed(chain[:-1]))
+
+    # Check consecutive males rule from ancestor -> tester
+    blocked_at: dict[str, Any] | None = None
+    for idx in range(len(chain) - 1):
+        parent_num, parent_sex = chain[idx], sexes[idx]
+        child_num, child_sex = chain[idx + 1], sexes[idx + 1]
+        if parent_sex == 'M' and child_sex == 'M':
+            blocked_at = {
+                'from_ahnentafel': parent_num,
+                'from_sex': 'M',
+                'to_ahnentafel': child_num,
+                'to_sex': 'M',
+                'reason': f'Male #{parent_num} passes Y chromosome (not X) to son #{child_num}.',
+            }
+            break
+
+    eligible = blocked_at is None
+    path_nodes = [
+        {'ahnentafel': num, 'sex': sx}
+        for num, sx in zip(chain, sexes)
+    ]
+
+    return {
+        'ahnentafel': ahn,
+        'generation': ahn.bit_length(),
+        'ancestor_sex': sexes[0],
+        'relationship_code': short_code,
+        'relationship_description': rel_desc,
+        'x_dna_eligible': eligible,
+        'transmission_path_to_tester': path_nodes,
+        'blocked_link': blocked_at,
+    }
+
+
+def cmd_xdna_filter(args: argparse.Namespace) -> dict[str, Any]:
+    raw_sex = args.sex.strip().upper()
+    if raw_sex in ('M', 'MALE'):
+        tester_sex = 'M'
+    elif raw_sex in ('F', 'FEMALE'):
+        tester_sex = 'F'
+    else:
+        raise ValueError('--sex must be M or F.')
+
+    generations = int(args.generations)
+    if generations < 1 or generations > 12:
+        raise ValueError('--generations must be between 1 and 12 (to prevent combinatorial explosion).')
+
+    by_generation: list[dict[str, Any]] = []
+    eligible_slots: list[dict[str, Any]] = []
+    total_ancestors = 0
+    total_eligible_ancestors = 0
+
+    for gen in range(1, generations + 1):
+        start = 1 << (gen - 1)
+        end = (1 << gen) - 1
+        gen_eligible: list[dict[str, Any]] = []
+        gen_ineligible_ids: list[int] = []
+
+        for ahn in range(start, end + 1):
+            info = _ahnentafel_path_info(ahn, tester_sex)
+            if info['x_dna_eligible']:
+                gen_eligible.append(info)
+                if gen >= 2:
+                    eligible_slots.append(info)
+            else:
+                gen_ineligible_ids.append(ahn)
+
+        slot_count = end - start + 1
+        elig_count = len(gen_eligible)
+        elim_pct = round(((slot_count - elig_count) / slot_count) * 100.0, 2)
+        if gen >= 2:
+            total_ancestors += slot_count
+            total_eligible_ancestors += elig_count
+
+        by_generation.append({
+            'generation': gen,
+            'ahnentafel_range': [start, end],
+            'total_slots': slot_count,
+            'eligible_count': elig_count,
+            'eliminated_count': slot_count - elig_count,
+            'elimination_pct': elim_pct,
+            'eligible_ahnentafel_numbers': [x['ahnentafel'] for x in gen_eligible],
+            'eligible_codes': [x['relationship_code'] for x in gen_eligible],
+            'ineligible_ahnentafel_numbers': gen_ineligible_ids,
+        })
+
+    overall_elim_pct = (
+        round(((total_ancestors - total_eligible_ancestors) / total_ancestors) * 100.0, 2)
+        if total_ancestors > 0 else 0.0
+    )
+
+    ahn_check = None
+    if args.ahnentafel is not None:
+        ahn_check = _ahnentafel_path_info(int(args.ahnentafel), tester_sex)
+        if ahn_check['x_dna_eligible']:
+            ahn_check['verdict'] = (
+                f"ELIGIBLE: Ancestor #{ahn_check['ahnentafel']} ({ahn_check['relationship_description']} / "
+                f"{ahn_check['relationship_code']}) CAN pass X-DNA to a {tester_sex} tester (no consecutive males in path)."
+            )
+        else:
+            blk = ahn_check['blocked_link']
+            ahn_check['verdict'] = (
+                f"IMPOSSIBLE (barring pedigree collapse): Ancestor #{ahn_check['ahnentafel']} "
+                f"({ahn_check['relationship_description']} / {ahn_check['relationship_code']}) CANNOT pass X-DNA to a "
+                f"{tester_sex} tester — transmission breaks at {blk['from_ahnentafel']}(M) -> {blk['to_ahnentafel']}(M)."
+            )
+
+    return {
+        'tool': 'xdna-filter (Exact X-Chromosome Inheritance Engine)',
+        'status': 'VERIFIED_BIOLOGICAL_INHERITANCE',
+        'inputs': {
+            'tester_sex': tester_sex,
+            'generations': generations,
+            'ahnentafel_query': args.ahnentafel,
+        },
+        'biological_rules': [
+            'No two consecutive males can transmit an X chromosome (fathers pass Y, never X, to sons).',
+            'A male tester (XY) inherits his single X chromosome exclusively from his mother (#3) — eliminating 100% of his paternal tree (#2 and all descendants of #2, barring pedigree collapse).',
+            'A female tester (XX) inherits one X from her father (#2, who received his X intact from #5) and one X from her mother (#3).',
+            'Caveat: Eligibility indicates POSSIBLE X-DNA contribution; because X recombination can bypass an eligible ancestor, absence of X-DNA does NOT disprove descent.',
+        ],
+        'overall_ancestor_summary_gen2_to_max': {
+            'total_ancestor_slots': total_ancestors,
+            'eligible_ancestor_slots': total_eligible_ancestors,
+            'eliminated_ancestor_slots': total_ancestors - total_eligible_ancestors,
+            'elimination_pct': overall_elim_pct,
+        },
+        'specific_ahnentafel_check': ahn_check,
+        'by_generation': by_generation,
+        'eligible_ancestor_details': eligible_slots,
+    }
+
+
+# =============================================================================
+# 4. WATO & Genetic Genealogy Research Plan + Mandatory Firewalls
+# =============================================================================
+SCENARIO_DETAILS: dict[str, dict[str, Any]] = {
+    'unknown-parent': {
+        'goal': 'Identify an unknown biological father or mother (e.g., NPE, sperm donor, or single-parent birth record).',
+        'priority_tests': [
+            'Test at AncestryDNA first (largest database), then upload raw DNA to MyHeritage, FTDNA, and GEDmatch; test 23andMe if Ancestry yields few close matches.',
+            'If unknown parent is the biological FATHER and tester is male (or has a full brother): run FTDNA Y-37 / Big Y-700 immediately to narrow paternal surname cluster.',
+            'If unknown parent is the biological MOTHER: run mtDNA Full Sequence (corroborative only) and prioritize X-DNA matches for male testers.',
+        ],
+        'wato_setup': (
+            'Isolate the unknown parent\'s two grandparent clusters via Dana Leeds (70-400 cM). Build mirror trees to locate the '
+            'MRCA couple for Cluster A and Cluster B, find where a descendant of Cluster A married a descendant of Cluster B, '
+            'and score their children/grandchildren in DNA Painter WATO.'
+        ),
+    },
+    'unknown-grandparent': {
+        'goal': 'Identify one unknown biological grandparent (parent was adopted, NPE, or missing father on birth certificate).',
+        'priority_tests': [
+            'CRITICAL: Test the tester\'s PARENT (or parent\'s full siblings) if living — each generation back doubles target cM and cuts noise by 50%!',
+            'Build a 4-cluster Dana Leeds matrix (or 2-cluster matrix on the tested parent\'s kit) to isolate the exact missing grandparent line.',
+        ],
+        'wato_setup': (
+            'Once the unknown grandparent\'s cluster yields 3+ independent matches (ideally 70-400 cM) sharing a known MRCA couple, '
+            'enter them into WATO keeping parent/child/sibling dependencies un-double-counted.'
+        ),
+    },
+    'adoptee': {
+        'goal': 'Reconstruct both biological parents and four biological grandparents from zero family-tree knowledge.',
+        'priority_tests': [
+            'Test AncestryDNA + 23andMe, and upload raw data to GEDmatch, FamilyTreeDNA, and MyHeritage.',
+            'Request non-identifying information (NII) and original birth certificate (OBC) eligibility under state/provincial open-records laws in parallel with DNA clustering.',
+            'If male (or with biological brother): Y-DNA + autosomal clustering rapidly splits paternal vs. maternal sides.',
+        ],
+        'wato_setup': (
+            'Execute Dana Leeds (70-400 cM) to separate the 4 grandparent lines (or use AncestryDNA maternal/paternal side-splitting). '
+            'Build mirror trees for the two parents independently; look for a marriage uniting a Cluster A family with a Cluster B family '
+            'in the birth city/year window.'
+        ),
+    },
+    'npe': {
+        'goal': 'Resolve Misattributed Parentage Event (NPE) discovered via unexpected DNA matches or missing expected surname lines.',
+        'priority_tests': [
+            'Confirm NPE mathematically first: check Shared cM against expected half-siblings/full-siblings/aunts/uncles, and verify whether expected ancestral surname matches appear at ALL in the match list.',
+            'Check whether the NPE occurred in the tester\'s generation (parent mismatch) or a grandparent\'s generation by testing living parents/aunts/uncles.',
+        ],
+        'wato_setup': (
+            'Quarantine the unexpected match cluster, build a private unlinked mirror tree, and run WATO on independent matches '
+            'before drawing any conclusions about living individuals.'
+        ),
+    },
+    'brick-wall': {
+        'goal': 'Break a 19th- or 18th-century genealogical brick wall (4C-6C / 2nd-4th great-grandparent level) where paper records end or burned.',
+        'priority_tests': [
+            'Test the OLDEST living generation in the target line (great-aunts/uncles, grandparents) before they pass — every generation closer doubles autosomal survival.',
+            'For direct patrilineal brick walls (e.g., burned county / Ulster-Scots / surname switch): Big Y-700 SNP testing + Y-DNA surname project matching outperforms autosomal DNA beyond 5-6 generations.',
+            'Use chromosome triangulation (GEDmatch, MyHeritage, FTDNA, 23andMe) to verify small 10-30 cM segments descend from one specific ancestral couple.',
+        ],
+        'wato_setup': (
+            'At 3rd-5th cousin distance (<70 cM), standard Leeds clustering breaks down. Group descendants of known sibling collateral lines '
+            '(FAN-club / target-testing) and test competing ancestor hypotheses in WATO Plus or triangulated segment maps.'
+        ),
+    },
+}
+
+
+def cmd_wato_plan(args: argparse.Namespace) -> dict[str, Any]:
+    scenario = args.scenario
+    if scenario not in SCENARIO_DETAILS:
+        raise ValueError(f'Unknown scenario: {scenario}')
+    spec = SCENARIO_DETAILS[scenario]
+
+    stages = [
+        {
+            'stage': 1,
+            'name': 'Autosomal Testing & Oldest-Generation Prioritization',
+            'actions': spec['priority_tests'],
+        },
+        {
+            'stage': 2,
+            'name': 'Autosomal Clustering & Segment Screening',
+            'actions': [
+                'Run `leeds-cluster` on 70-400 cM matches to separate grandparent clusters.',
+                'Run `cm-relationship` on close/ambiguous matches to check HIR/FIR, Half vs. Full, Double Cousin, and endogamy inflation.',
+                'Screenshot key matches, trees, and shared-match lists immediately (living users may privatize kits later).',
+            ],
+        },
+        {
+            'stage': 3,
+            'name': 'Mirror Trees & MRCA Triangulation',
+            'actions': [
+                'Build PRIVATE, UNLINKED research trees for each cluster\'s highest-cM matches (4-6 generations back) using primary vital/census/probate records.',
+                'Identify Most Recent Common Ancestor (MRCA) couples connecting multiple matches inside each cluster.',
+            ],
+        },
+        {
+            'stage': 4,
+            'name': 'WATO (What Are The Odds?) Hypothesis Scoring',
+            'actions': [
+                spec['wato_setup'],
+                'Include at least 3 independent match lines where possible; avoid entering closely related siblings/parent-child pairs as independent data points without WATO tree-structure adjustment.',
+                'Evaluate odds ratios relative to competing siblings/cousins in the MRCA tree (never treat a single high score as proof without checking negative controls).',
+            ],
+        },
+        {
+            'stage': 5,
+            'name': 'Y-DNA, mtDNA & X-DNA Tiebreakers',
+            'actions': [
+                'X-DNA (`xdna-filter`): Eliminates male-to-male transmission lines; use only as a positive inclusion filter when segments are >=10 cM and outside known pile-up regions.',
+                'Y-DNA (STR Y-37/Y-111 vs. Big Y-700 SNP): Resolves direct patrilineal line ONLY (1 of 2^g ancestors). Y-STRs give fast surname screening (~1750-1900 CE); Big Y-700 SNPs pinpoint branching times (~100-150 years per SNP) and expose NPEs/adoptions.',
+                'mtDNA (Full Sequence HVR1+HVR2+Coding): Traces direct matrilineal line ONLY (1 of 2^g ancestors). Mutates slowly — identical HVR1/full-mtDNA matches can share an ancestor 500-2,000+ years ago; use only to falsify or corroborate documented matrilineal hypotheses.',
+            ],
+        },
+        {
+            'stage': 6,
+            'name': 'Documentary Genealogical Proof Standard (GPS) Verification',
+            'actions': [
+                'Confirm geographic and chronological overlap (birth, census, city directories, military draft, probate, obituaries) for the DNA-predicted biological parents.',
+                'Cross-verify with primary civil/church records before assigning Grade A (Direct Proof); tag DNA-only inferences honestly until corroborated.',
+            ],
+        },
+    ]
+
+    endogamy_protocol = None
+    if args.endogamy:
+        endogamy_protocol = {
+            'active': True,
+            'populations_affected': [
+                'Ashkenazi Jewish',
+                'Acadian / Cajun',
+                'Puerto Rican / Colonial Caribbean & Canary Islander',
+                'Appalachian / Colonial Virginia & New England isolates',
+                'Polynesian / Small Island / Amish & Mennonite populations',
+            ],
+            'critical_warnings': [
+                'Standard WATO odds and Shared cM totals BREAK DOWN under endogamy because matches accumulate many small IBD segments across multiple ancient paths.',
+                'Distinguish Pedigree Collapse (one recent cousin marriage inside an otherwise outbred family -> inflates a few specific lines) from Population Endogamy (centuries of shared community ancestry -> inflates total cM across almost all matches).',
+            ],
+            'required_mitigations': [
+                'Raise Leeds clustering floor from 70 cM to 100-150+ cM, or cluster using ONLY longest segment >=15-20 cM.',
+                'Use phased parent kits or AncestryDNA SideView to split maternal vs. paternal matches before clustering.',
+                'Inspect chromosome browsers (GEDmatch/MyHeritage/FTDNA/23andMe) to discard matches built solely out of 7-12 cM pile-up fragments.',
+                'In WATO, down-weight or exclude endogamous background matches unless backed by a single large >=20-30 cM segment.',
+            ],
+        }
+
+    return {
+        'tool': 'wato-plan (Genetic Genealogy Hypothesis & Privacy Protocol)',
+        'status': 'VERIFIED_METHODOLOGY_PLAN',
+        'inputs': {
+            'scenario': scenario,
+            'endogamy_mode': bool(args.endogamy),
+        },
+        'scenario_goal': spec['goal'],
+        'research_stages': stages,
+        'endogamy_and_pedigree_collapse_protocol': endogamy_protocol,
+        'mandatory_firewalls': {
+            'npe_and_living_match_privacy_firewall': {
+                'zero_doxxing_rule': (
+                    'NEVER publish, share, or export living DNA matches\' names, usernames, kit numbers, or family-tree PII '
+                    'into public trees, public reports, or AI prompts.'
+                ),
+                'trauma_informed_contact_rules': [
+                    '1. Screenshot and archive match evidence privately BEFORE sending any message (kits are often hidden or deleted after unexpected contact).',
+                    '2. NEVER cold-message a living match claiming parentage, adoption, or an NPE ("I think your father is my bio dad") without documentary corroboration and careful preparation.',
+                    '3. Open with neutral, non-accusatory genealogy inquiries (shared ancestral county/surname) or consult an experienced search angel / mediator for sensitive NPE outreach.',
+                    '4. Respect the emotional impact on adoptees, donor-conceived individuals, birth parents, and raised families; accept declined contact gracefully.',
+                ],
+            },
+            'ethnicity_and_tribal_enrollment_anti_myth_firewall': {
+                'ethnicity_estimates_not_proof': (
+                    'Commercial Ethnicity / Ancestry Composition estimates are statistical comparisons against modern reference panels — '
+                    'NOT genealogical proof. They cannot prove a specific ancestor, distinguish adjacent European populations reliably '
+                    '(e.g., British vs. German vs. French), or validate family lore.'
+                ),
+                'indigenous_sovereignty_and_enrollment_rule': (
+                    'Commercial autosomal, Y-DNA, or mtDNA tests CANNOT enroll anyone into a federally recognized Tribe or sovereign Indigenous nation. '
+                    'Tribal citizenship is governed exclusively by each nation\'s own laws, treaties, and documented historical rolls (e.g., Dawes Rolls, Baker Roll, BIA Indian Census Rolls) — never by DNA ethnicity percentages.'
+                ),
+            },
+        },
+        'documented_external_tools': [
+            {
+                'name': 'DNA Painter — Shared cM Project v4 & WATO',
+                'url': 'https://dnapainter.com/',
+                'status': 'DOCUMENTED (interactive web tools; no scraping/bypass)',
+            },
+            {
+                'name': 'GEDmatch',
+                'url': 'https://www.gedmatch.com/',
+                'status': 'DOCUMENTED (login required; Tier 1 clustering, one-to-one HIR/FIR, chromosome browser)',
+            },
+            {
+                'name': 'ISOGG Wiki & Y-DNA Haplogroup Tree',
+                'url': 'https://isogg.org/wiki/Wiki_Welcome_Page',
+                'status': 'DOCUMENTED (public genetic genealogy standards & definitions)',
+            },
+            {
+                'name': 'AncestryDNA / 23andMe / MyHeritage / FamilyTreeDNA',
+                'url': 'https://www.familytreedna.com/',
+                'status': 'DOCUMENTED (authenticated testing platforms; NEVER scrape or bypass login walls)',
+            },
+        ],
+    }
+
+
+# =============================================================================
+# Output Writer & CLI Parser
+# =============================================================================
+def write_output(data: dict[str, Any], output_path: str) -> None:
+    if output_path:
+        parent = os.path.dirname(os.path.abspath(output_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(output_path, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, indent=2, ensure_ascii=False)
+        print(f'Success! Data written to: {output_path}')
+    else:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description='DNA & Genetic Genealogy Methodology CLI (100% stdlib, deterministic)'
+    )
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    # 1. cm-relationship
+    p_cm = sub.add_parser(
+        'cm-relationship',
+        help='Lookup Shared cM Project v4.0 empirical relationships, HIR/FIR, Double-Cousin & Endogamy flags',
+    )
+    p_cm.add_argument('--cm', type=float, required=True, help='Total shared autosomal centiMorgans (cM)')
+    p_cm.add_argument('--segments', type=int, default=None, help='Optional total number of shared segments')
+    p_cm.add_argument('--longest-segment', type=float, default=None, help='Optional longest shared segment in cM')
+    p_cm.add_argument('--endogamy', action='store_true', help='Flag known endogamous or pedigree-collapsed population')
+    p_cm.add_argument('--age-diff', type=int, default=None, help='Optional age difference in years between tester and match')
+    p_cm.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
+    # 2. leeds-cluster
+    p_leeds = sub.add_parser(
+        'leeds-cluster',
+        help='Deterministic Dana Leeds Method clustering (70-400 cM) with overlap & endogamy-hairball detection',
+    )
+    grp_leeds = p_leeds.add_mutually_exclusive_group(required=True)
+    grp_leeds.add_argument('--input', help='Path to anonymized match JSON file')
+    grp_leeds.add_argument('--demo', action='store_true', help='Run built-in synthetic demo dataset')
+    p_leeds.add_argument('--min-cm', type=float, default=70.0, help='Minimum cM threshold (default 70)')
+    p_leeds.add_argument('--max-cm', type=float, default=400.0, help='Maximum cM threshold (default 400)')
+    p_leeds.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
+    # 3. xdna-filter
+    p_xdna = sub.add_parser(
+        'xdna-filter',
+        help='Exact X-DNA biological inheritance filter (no consecutive males) & Ahnentafel path prover',
+    )
+    p_xdna.add_argument('--sex', required=True, choices=['M', 'F', 'm', 'f'], help='Biological sex of DNA tester (M or F)')
+    p_xdna.add_argument('--generations', type=int, default=5, help='Generations to enumerate (1=Self .. 5=2xGGP, default 5)')
+    p_xdna.add_argument('--ahnentafel', type=int, default=None, help='Optional specific Ahnentafel ancestor # to prove/disprove')
+    p_xdna.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
+    # 4. wato-plan
+    p_wato = sub.add_parser(
+        'wato-plan',
+        help='Generate Genetic Genealogy WATO/Mirror-Tree/Y-DNA/mtDNA plan with NPE & anti-myth firewalls',
+    )
+    p_wato.add_argument(
+        '--scenario',
+        required=True,
+        choices=['unknown-parent', 'unknown-grandparent', 'adoptee', 'npe', 'brick-wall'],
+        help='Research scenario',
+    )
+    p_wato.add_argument('--endogamy', action='store_true', help='Include Endogamy & Pedigree Collapse mitigation protocol')
+    p_wato.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        if args.command == 'cm-relationship':
+            data = cmd_cm_relationship(args)
+        elif args.command == 'leeds-cluster':
+            data = cmd_leeds_cluster(args)
+        elif args.command == 'xdna-filter':
+            data = cmd_xdna_filter(args)
+        elif args.command == 'wato-plan':
+            data = cmd_wato_plan(args)
+        else:
+            sys.exit(1)
+        write_output(data, args.output)
+    except Exception as exc:
+        print(f'Error: {exc}', file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
