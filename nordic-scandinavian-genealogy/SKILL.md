@@ -103,3 +103,12 @@ uv run scripts/nordic_archives_cli.py route-nordic \
 ## Rate Limiting & Ethics
 - **Cross-process rate limit:** All HTTP requests go through `fcntl.flock` on `/tmp/nordic_archives_ratelimit.lock` enforcing a strict `1 req/s` ceiling.
 - **No anti-bot bypassing:** Portals behind Cloudflare, login walls, or Kennitala restrictions (`api.finna.fi`, `hiski.genealogia.fi`, `timarit.is`, `islendingabok.is`) are documented honestly as `DOCUMENTED` and never scraped or bypassed.
+
+## Live Swedish National Heritage Board K-samsök API (`ksamsok-se`)
+
+Queries **K-samsök** (`https://kulturarvsdata.se/ksamsok/api` with `Accept: application/json`, HTTP 200 zero-key), aggregating Swedish churches, historic gravestones, farmsteads, portraits, and regional museum archives across Sweden:
+```bash
+uv run scripts/nordic_archives_cli.py ksamsok-se --query "Svensson" --limit 10 --output /tmp/ksamsok_svensson.json
+uv run scripts/nordic_archives_cli.py ksamsok-se --query "gravsten" --parish "Halmstad" --limit 10 --output /tmp/ksamsok_parish.json
+```
+Pair K-samsök hits with `riksarkivet-se` (church/vital registers) and `libris-se` (*släktböcker* & parish histories) to triangulate farmsteads (*gårdar*) and gravestones.

@@ -196,3 +196,12 @@ When working one page at a time inside a user's signed-in FamilySearch session (
    `7ber–Xber` = Sept–Dec!
 5. **Forgetting to log negative searches:** Recording which registers were
    checked and returned zero hits prevents duplicate work across sessions.
+
+## Unindexed Register Scan Playbook & Forensic Hygiene Rules
+
+When researching unindexed archival microfilms, parish registers, or DGS image groups (such as Antenati, Matricula, FamilySearch unindexed films, or Polish/Ukrainian state archives):
+1. **Set a Stop-Point & Log Coverage Before Browsing:** Never browse 400 frames aimlessly. Jump to the **back of the volume first** for a clerk's alphabetical index, bracket years using binary search, and record exact `(archive, fond/DGS, folio/leaf recto/verso, printed page, viewer frame)` separately — a filename like `2515.jpg` never proves folio 2515.
+2. **Verify Target Frames & Mixed PDFs:** Multi-unit microfilms often bundle several distinct registers; always check the nearest preceding title/target frame before citing a film call number. On two-column scanned PDFs, visually verify row alignment rather than trusting raw text extraction alone.
+3. **SHA-256 Artifact Hygiene (`gps_proof_cli.py hash-artifacts`):** Hash every saved scan to detect duplicate frames (`duplicate_of`) and catch 403/login HTML pages accidentally saved with `.jpg`/`.pdf` extensions.
+4. **IIIF Strip Cropping (`us_vital_census_cli.py iiif-crop-url`):** When archives expose IIIF Image APIs, fetch readable `pct:0,y,100,25` horizontal bands to verify handwriting and marginal annotations without losing legibility.
+5. **Namesake-Collision Gating (`gps_proof_cli.py collision-risk`):** Before merging two records bearing a common surname, compute the Fellegi-Sunter log2 likelihood ratio and demand spouse, parent, or FAN-club corroboration whenever collision risk is high.

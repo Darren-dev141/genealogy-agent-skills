@@ -125,3 +125,15 @@ Before 1941, German, Austrian, and German-Swiss parish and civil clerks wrote in
 3. **Indexing women under `-in` surnames (*Müllerin*, *Bäuerin*):** Strip `-in/-inn` and restore umlauted stems before tracing male/patrilineal lines.
 4. **Assuming pre-1874 records are always church-only:** Left-bank Rhineland (1798+), Alsace-Lorraine (1792+), Baden (1810 *Standesbücher*), Hamburg (1865), and Frankfurt (1850) have earlier civil/state registers.
 5. **Treating *Ortssippenbücher* or ADB/BLKÖ entries as primary proof:** They are Grade B/C secondary compilations — always corroborate against the original *Kirchenbuch* or *Standesamt* entry.
+
+## CompGen FOKO 1.28-Million German/Central European Surname–Town–Denomination Corpus (`foko-lookup`)
+
+When US census or manifest records only state `"Germany"`, `"Prussia"`, `"Bavaria"`, or `"Austria"` with no village name, **DAGV / CompGen FOKO** (Zenodo record `61683`, CC-BY-SA-4.0, `foko.csv` ~96 MB) acts as a **German/Austrian/Swiss/Prussian/Silesian/Bohemian Cognomix** — indexing **1.28 million** genealogical surname occurrences linked to exact towns, time spans, and religious denominations (Catholic vs. Lutheran vs. Reformed vs. Jewish):
+```bash
+# 1. Fetch live Zenodo 61683 metadata & direct download URL for foko.csv
+uv run scripts/dach_archives_cli.py foko-lookup --output /tmp/foko_meta.json
+
+# 2. Once foko.csv is downloaded locally, triangulate town & denomination clusters for any surname
+uv run scripts/dach_archives_cli.py foko-lookup --foko-csv /path/to/foko.csv --surname "Krämer" --limit 25 --output /tmp/foko_kramer.json
+```
+Pair FOKO surname clusters with `matricula` (Catholic parish books) or Archion (Protestant parish books) and `dnb-ofb` (*Ortssippenbücher*) to pinpoint the exact ancestral village!

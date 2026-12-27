@@ -140,3 +140,15 @@ Accepts a JSON file (`{"target": "...", "records": [...]}` or `[...]`) where eac
 
 ## Rate Limiting
 All HTTP requests in `scripts/land_probate_cli.py` use a cross-process `fcntl` file lock (`/tmp/land_probate_ratelimit.lock`) enforcing a polite **1 request/second** ceiling with explicit `User-Agent` headers and exponential backoff on `429`/`5xx`/timeouts.
+
+## Live US Census Address Geocoder & Historical County Boundaries
+
+### 1. Live US Census Bureau Address Geocoder (`us-census-geocode`)
+Queries the official US Census Bureau Geocoder (`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress`, HTTP 200 zero-key) to convert street addresses from US censuses, city directories, draft cards, or probate deeds into exact `lat`/`lon`, TIGER line IDs, counties, and Census tracts for FAN-club proximity mapping and migration atlases:
+```bash
+uv run scripts/land_probate_cli.py us-census-geocode --address "18 W Chelten Ave, Philadelphia, PA" --include-geographies --output /tmp/phila_geo.json
+```
+*Street-Renumbering Caution:* Modern TIGER house numbers reflect post-renumbering geometry. Always cross-check municipal renumbering years (e.g., Philadelphia 1858, Chicago 1909) and Sanborn Maps (`sanborn-maps`) before assuming a pre-1920 address matches a modern parcel.
+
+### 2. Newberry Atlas of Historical County Boundaries (`DOCUMENTED`)
+- **`https://digital.newberry.org/ahcb/`:** Authoritative day-by-day polygon boundaries for every US county from **1629 to 2000** (free GeoJSON/Shapefile/KML downloads). Essential whenever a rural farm stayed stationary while county lines shifted into a new courthouse!

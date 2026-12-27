@@ -170,3 +170,7 @@ Every source below is strictly labeled as either `VERIFIED` (live HTTP 200 JSON/
 
 - Cross-process file-locked `1 req/s` polite HTTP ceiling (`/tmp/religious_minorities_ratelimit.lock`) with explicit `User-Agent`.
 - Developed under the Apache License, Version 2.0 (`LICENSE` and `NOTICE`).
+
+## Open Bulk Cape Huguenot Historical Dataset (`DOCUMENTED`)
+
+- **Cape Historical Data Repository (`https://zenodo.org/records/23935169`, CC-BY-4.0, 31.3 MB, Stellenbosch LEAP Lab):** Open demographic tables bridging 1688 French Huguenot refugees at Franschhoek/Drakenstein with Cape Colony church and tax rolls.

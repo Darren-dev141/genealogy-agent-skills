@@ -162,3 +162,19 @@ Before sharing, merging, or publishing any `.ged` file, run `gedcom-inspect` to 
 2. **Biological & Chronological Sanity:** Flags `DEATH_BEFORE_BIRTH`, `LIFESPAN_OVER_115`, `MARRIAGE_UNDER_12`, `DEATH_BEFORE_MARRIAGE`, `CHILD_BORN_BEFORE_PARENT`, `MOTHER_UNDER_13`, `MOTHER_OVER_52`, `FATHER_UNDER_13`, `FATHER_OVER_85`, `BIRTH_AFTER_MOTHER_DEATH`, and `BIRTH_GT_10MO_AFTER_FATHER_DEATH` — cleanly parsing `ABT`, `BEF`, `AFT`, `BET ... AND ...`, `CONC`/`CONT`, and Julian/Gregorian slash dates (`1743/4`).
 3. **Living-Privacy Leak Audit:** Flags any individual born `>= current_year - 110` with no `DEAT`/`BURI` event AND scans `NOTE`/`ADDR`/`EMAIL`/`PHON`/`SSN`/`IDNO` fields for SSN, email, phone, and street-address PII.
 4. **Citation Quality Audit:** Reports `% unsourced INDI` and flags individuals cited solely to unsourced user trees (`ancestry.com/family-tree`, `geni.com`, `myheritage.com/site-family-tree`).
+
+## 8. Artifact Chain-of-Custody Hashing (`hash-artifacts`) & Fellegi-Sunter Namesake-Collision Scoring (`collision-risk`)
+
+### SHA-256 Artifact Integrity & Duplicate-Frame Firewall (`hash-artifacts`)
+Before counting scanned register images toward research coverage or citing a downloaded file, verify byte integrity:
+```bash
+uv run scripts/gps_proof_cli.py hash-artifacts --files /tmp/scan1.jpg /tmp/scan2.jpg --output /tmp/hash_audit.json
+```
+Automatically computes SHA-256 checksums, flags byte-identical duplicate frames (`duplicate_of`) so the same page is never double-counted, and catches **HTML 403 / login / bot-check error pages silently saved with a `.jpg` or `.pdf` extension**!
+
+### Fellegi-Sunter Record-Linkage & Namesake-Collision Risk (`collision-risk`)
+Before merging two records into one ancestor, score the **Fellegi-Sunter log2 likelihood ratio** and check **namesake-collision risk** (backed by built-in high-frequency surname guards or an optional local copy of the public-domain **US Census 2010 Surnames** dataset `https://www2.census.gov/topics/genealogy/2010surnames/names.zip`, 162,253 surnames):
+```bash
+uv run scripts/gps_proof_cli.py collision-risk   --surname "Smith" --given-match exact --birth-year-delta 2 --place-match county --spouse-or-parent-match none   --output /tmp/link_score.json
+```
+For large-scale batch linkage across thousands of census/vital rows, pair with open-source **Splink** (`https://github.com/moj-analytical-services/splink`, Fellegi-Sunter EM linkage).

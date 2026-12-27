@@ -152,3 +152,28 @@ Cross-process file-locked `1 req/s` polite ceiling (`/tmp/open_archives_books_ra
 1. **Putting the town inside `--name` on OpenArchieven.nl:** Always split `--name` and `--place` (`eventplace`), or OpenArchieven returns 0 results.
 2. **Using `archive.org/advancedsearch.php` expecting inside-book OCR hits:** `advancedsearch.php` searches metadata only; use `ia-fulltext` / `ia-address` (`service_backend=fts`) to search inside page text.
 3. **Treating a surname heatmap or Gazette namesake as proof:** Always cross-check dates, ages, townlands, and kin against primary records before upgrading above Grade C.
+
+## Five Newly Wired Live Zero-Key Open APIs (Books, Medical, Open Datasets & Wikisource)
+
+In addition to `openarch`, `ia-fulltext`, `ia-address`, `uk-gazette`, `europeana`, and `wikidata`, `scripts/open_archives_cli.py` now includes five live-verified HTTP 200 zero-key subcommands:
+
+1. **Open Library (`open-library`)** — Searches digitized county histories, family genealogies, and returns OCLC numbers to pivot straight into HathiTrust:
+   ```bash
+   uv run scripts/open_archives_cli.py open-library --query "Cuthbertson genealogy" --limit 10 --output /tmp/ol.json
+   ```
+2. **HathiTrust Bibliographic API (`hathitrust-oclc`)** — Checks full-view/public-domain availability across 18M+ digitized university-library volumes by OCLC number:
+   ```bash
+   uv run scripts/open_archives_cli.py hathitrust-oclc --oclc 424023 --output /tmp/ht.json
+   ```
+3. **Wellcome Collection API (`wellcome`)** — Searches historical Bills of Mortality, parish/hospital/asylum registers, colonial medical reports, and IIIF manuscripts:
+   ```bash
+   uv run scripts/open_archives_cli.py wellcome --query "bills of mortality" --limit 10 --output /tmp/wellcome.json
+   ```
+4. **Zenodo Open Research Datasets (`zenodo-datasets`)** — Discovers CC-licensed bulk historical demography, surname-geolocation, vagrant, and parish-HTR datasets (including CompGen FOKO `61683`, Cape Historical `23935169`, Historically Irish Surnames `20985`, Middlesex Vagrant Lives `13103`, PARESv3 HTR `15719530`, Ancient DNA on the Map `24136690`):
+   ```bash
+   uv run scripts/open_archives_cli.py zenodo-datasets --query "parish register" --limit 10 --output /tmp/zenodo.json
+   ```
+5. **Multilingual Wikisource (`wikisource`)** — Searches digitized biographical dictionaries and historical texts across `en`, `de`, `fr`, `it`, `pl`, `es`, `ru`, and `nl`:
+   ```bash
+   uv run scripts/open_archives_cli.py wikisource --query "Cuthbertson" --lang en --limit 10 --output /tmp/ws.json
+   ```

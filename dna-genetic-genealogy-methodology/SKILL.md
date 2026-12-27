@@ -1,25 +1,27 @@
 ---
 name: dna-genetic-genealogy-methodology
 description: >-
-  Evidence-first genetic genealogy methodology and deterministic Python toolkit
-  for autosomal centiMorgan (cM) relationship analysis (Shared cM Project v4.0
-  with HIR/FIR, Double-Cousin, Half-vs-Full, and Endogamy inflation flags),
-  Dana Leeds Method clustering (70–400 cM with endogamy-hairball detection),
-  exact X-DNA Ahnentafel inheritance filtering (no two consecutive males),
-  Y-DNA (STR vs. Big Y-700 SNP) and mtDNA scope limits, WATO & mirror-tree
-  workflows for adoptees and NPEs, Pedigree Collapse vs. Endogamy separation,
-  and strict Living-Match Privacy & Ethnicity/Tribal-Enrollment Anti-Myth
-  Firewalls.
+  Evidence-first genetic genealogy methodology and Python toolkit combining
+  deterministic autosomal/X-DNA math with live zero-key YFull YTree JSON and
+  Zenodo/Poseidon/AADR ancient DNA queries: Shared cM Project v4.0 (HIR/FIR,
+  Double-Cousin, Half-vs-Full, Endogamy flags), Dana Leeds Method clustering
+  (70–400 cM with endogamy-hairball detection), exact X-DNA Ahnentafel
+  inheritance filtering (no two consecutive males), live Y-DNA phylogenetic
+  SNP/TMRCA lookups (YFull YTree), PhyloTree/HaploGrep mtDNA & Poseidon/AADR
+  deep-time context, WATO & mirror-tree workflows for adoptees/NPEs, and strict
+  Living-Match Privacy, Tribal-Enrollment, and Anti-PGS Firewalls.
 ---
 
 # DNA & Genetic Genealogy Methodology
 
 ## Overview
-Genetic genealogy pairs quantitative DNA inheritance math with documentary Genealogical Proof Standard (GPS) verification:
+Genetic genealogy pairs quantitative DNA inheritance math and open phylogenetic trees with documentary Genealogical Proof Standard (GPS) verification:
 1. **Autosomal cM Relationship Analysis (`cm-relationship`):** Evaluates shared centiMorgans (`cM`) against the **Shared cM Project v4.0** empirical table, assigns likelihood buckets (`High` / `Moderate` / `Tail`), checks **HIR vs. FIR** (Full Sibling vs. Parent/Child), flags **Half vs. Full vs. Double-Cousin** overlaps, incorporates age differences, and detects **Endogamy Inflation** from fragmented short segments.
 2. **Dana Leeds Method Clustering (`leeds-cluster`):** Deterministically groups `70–400 cM` autosomal matches into grandparent color columns (`Column A/B/C/D...`), excludes `>400 cM` close relatives and `<70 cM` stochastic matches, flags 2-cluster overlaps (double cousins / sub-clusters), and detects an **Endogamy Hairball** when `>40%` of matches bridge `>2` clusters.
 3. **X-DNA Inheritance Filtering (`xdna-filter`):** Applies the exact biological rule (**no two consecutive males** can transmit an X chromosome; a male tester inherits X solely from his mother) across Ahnentafel generations and proves/disproves specific ancestor paths.
-4. **WATO, Mirror Trees & Sex-Chromosome Tiebreakers (`wato-plan`):** Generates a 6-stage investigation plan for `unknown-parent`, `unknown-grandparent`, `adoptee`, `npe`, and `brick-wall` cases, enforcing **Living-Match Privacy** and **Ethnicity / Tribal Enrollment Anti-Myth Firewalls**.
+4. **LIVE YFull YTree SNP & TMRCA Lookup (`yfull-lookup`):** Queries the open **YFull YTree JSON** (`current_tree.json`, HTTP 200 zero-key, 24h local cache) for any Y-DNA clade or SNP (e.g., `R-U106`, `L21`, `BY3368`), returning full phylogenetic lineage path, `formed` and `tmrca` ages + 95% confidence intervals, immediate subclades, and genealogical-era feasibility (`<=800 ybp` surname era vs prehistoric `>2,000 ybp`).
+5. **LIVE Ancient DNA Open Archive Search (`ancient-dna-search`):** Queries live Zenodo open datasets for **Poseidon Community Ancient DNA Archive**, **Allen Ancient DNA Resource (AADR)**, and **Ancient DNA on the Map (`zenodo.org/records/24136690`)**, paired with **PhyloTree / HaploGrep mtDNA** references for deep-time archaeological context (never conflated with post-1500 documentary proof).
+6. **WATO, Mirror Trees & Sex-Chromosome Tiebreakers (`wato-plan`):** Generates a 6-stage investigation plan for `unknown-parent`, `unknown-grandparent`, `adoptee`, `npe`, and `brick-wall` cases, enforcing **Living-Match Privacy**, **Tribal Enrollment**, and **Anti-PGS / Anti-Ethnicity-Overinterpretation Firewalls**.
 
 ## Dependencies
 - `uv` (to run `scripts/genetic_genealogy_cli.py`, Python `>=3.10` stdlib-only, `dependencies = []`)
@@ -30,7 +32,6 @@ Genetic genealogy pairs quantitative DNA inheritance math with documentary Genea
 # 1. Shared cM Project v4.0 lookup (Parent/Child vs. Full Sibling HIR/FIR, Double Cousin, Endogamy check)
 uv run scripts/genetic_genealogy_cli.py cm-relationship --cm 3485 --output /tmp/cm_3485.json
 uv run scripts/genetic_genealogy_cli.py cm-relationship --cm 1750 --age-diff 26 --output /tmp/cm_1750.json
-uv run scripts/genetic_genealogy_cli.py cm-relationship --cm 850 --output /tmp/cm_850.json
 uv run scripts/genetic_genealogy_cli.py cm-relationship --cm 145 --segments 16 --longest-segment 11 --output /tmp/cm_145.json
 
 # 2. Dana Leeds Method clustering (built-in synthetic demo or custom anonymized JSON)
@@ -41,14 +42,23 @@ uv run scripts/genetic_genealogy_cli.py leeds-cluster --input /tmp/my_matches.js
 uv run scripts/genetic_genealogy_cli.py xdna-filter --sex M --generations 5 --output /tmp/xdna_male_g5.json
 uv run scripts/genetic_genealogy_cli.py xdna-filter --sex F --generations 5 --ahnentafel 14 --output /tmp/xdna_female_a14.json
 
-# 4. WATO, Mirror Tree, Y-DNA/mtDNA & Firewall plan for adoptees, NPEs, and brick walls
+# 4. LIVE YFull YTree phylogenetic lookup (clade ID or SNP -> lineage, formed/TMRCA ages, subclades)
+uv run scripts/genetic_genealogy_cli.py yfull-lookup --haplogroup R-U106 --output /tmp/yfull_u106.json
+uv run scripts/genetic_genealogy_cli.py yfull-lookup --snp L21 --output /tmp/yfull_l21.json
+
+# 5. LIVE Zenodo search for Poseidon/AADR open ancient DNA datasets
+uv run scripts/genetic_genealogy_cli.py ancient-dna-search --query "Scotland" --limit 5 --output /tmp/adna_scotland.json
+
+# 6. WATO, Mirror Tree, Y-DNA/mtDNA & Firewall plan for adoptees, NPEs, and brick walls
 uv run scripts/genetic_genealogy_cli.py wato-plan --scenario adoptee --endogamy --output /tmp/wato_adoptee.json
-uv run scripts/genetic_genealogy_cli.py wato-plan --scenario unknown-parent --output /tmp/wato_parent.json
 ```
 
-## External Tools & Platforms (`DOCUMENTED` — Never Scrape or Bypass Login Walls)
+## External Tools & Open APIs (`LIVE_API_VERIFIED` & `DOCUMENTED`)
 | Platform / Reference | Status | Role in Workflow | Access & Automation Rule |
 |---|---|---|---|
+| **YFull YTree JSON (`YFullTeam/YTree`)** | `LIVE_API_VERIFIED` (HTTP 200, zero-key) | Full Y-DNA SNP phylogeny with `formed`, `tmrca`, 95% CIs & subclades | Queried live via `yfull-lookup` with 24h local cache. |
+| **Poseidon Community Archive & Zenodo AADR / Ancient DNA on the Map (`24136690`)** | `LIVE_API_VERIFIED` (HTTP 200, zero-key) | Open ancient burial coordinates, radiocarbon dates, and published Y/mtDNA haplogroups | Queried live via `ancient-dna-search` for deep archaeological context ONLY (not post-1500 family proof). |
+| **PhyloTree / HaploGrep (`seppinho/haplogrep-cmd`)** | `DOCUMENTED` (Open GitHub) | Canonical mtDNA haplogroup phylogeny & reference mutations | Reference for verifying matrilineal full-sequence mtDNA clades. |
 | **DNA Painter — Shared cM Project v4** | `DOCUMENTED` | Empirical autosomal cM ranges (~60,000+ known pairs by Blaine Bettinger) | Embedded as deterministic reference data in `cm-relationship`. |
 | **DNA Painter — WATO (What Are The Odds?)** | `DOCUMENTED` | Hypothesis likelihood scoring across an MRCA family tree | Use interactively in browser (`https://dnapainter.com/`); never scrape. |
 | **GEDmatch** | `DOCUMENTED` (Login required) | Chromosome browser, 1-to-1 HIR/FIR comparison, triangulation, Tier 1 clustering | User-uploaded kits only; never scrape or bypass login walls. |
@@ -81,12 +91,12 @@ Unlike autosomal DNA (inherited equally from both parents), the **X chromosome**
   - Female tester eligible slots: `2/2`, `3/4`, `5/8`, `8/16` (`18/30 = 40.00%` eliminated by Gen 5).
 - **Biological Caveat:** X-DNA eligibility proves an ancestor *could* have contributed X-DNA; because X recombination can skip an ancestor, *lack* of X-DNA never disproves descent. Conversely, a verified X-DNA match (`>=10 cM`, outside pile-ups) narrows hypotheses exclusively to eligible X-paths.
 
-## 4. Y-DNA & mtDNA Scope Limits
+## 4. Y-DNA, mtDNA & Deep-Time Ancient DNA Scope Limits (`yfull-lookup`, `ancient-dna-search`)
 - **Single-Line Reach (`1` of `2^g` ancestors):** At the 4th great-grandparent level (`64` ancestors), Y-DNA tests **only 1** patrilineal line (`F-F-F-F-F-F`) and mtDNA tests **only 1** matrilineal line (`M-M-M-M-M-M`). Neither detects the other `62` ancestors!
-- **Y-DNA — STR (`Y-37` / `Y-111`) vs. `Big Y-700` SNP:**
+- **Y-DNA — STR (`Y-37` / `Y-111`) vs. `Big Y-700` SNP & YFull TMRCA:**
   - **Y-STRs** measure fast-mutating tandem repeats useful for surname project screening (`~1750–1900 CE`), but STRs can converge (**homoplasy**) between unrelated lines.
-  - **Big Y-700** sequences ~700 STRs plus tens of thousands of slow-mutating **SNPs**, building an exact branching tree (`~100–150 years` per private SNP) that definitively exposes NPEs, adoptions, and surname switches beyond the reach of autosomal DNA (`5–10+` generations).
-- **mtDNA (Full Sequence):**
+  - **Big Y-700 + YFull YTree (`yfull-lookup`):** Sequences ~700 STRs plus tens of thousands of slow-mutating **SNPs**, building an exact branching tree (`~100–150 years` per private SNP) that definitively exposes NPEs, adoptions, and surname switches beyond the reach of autosomal DNA (`5–10+` generations). Always check the YFull `tmrca` age: clades with `tmrca <= 800 ybp` are surname-era actionable; clades `>2,000 ybp` are prehistoric population history only.
+- **mtDNA (Full Sequence + PhyloTree):**
   - Mutates very slowly (`~1` mutation every `1,500–3,000` years across the whole genome). An identical Full Sequence mtDNA match (`GD = 0`) can share an ancestor anywhere from **yesterday to 2,000+ years ago**. Use mtDNA to **falsify** a proposed matrilineal link or corroborate documentary records — never as standalone recent proof.
 
 ## 5. WATO & Mirror Trees (`wato-plan`)
@@ -109,4 +119,5 @@ For adoptees, donor-conceived individuals, unknown parents/grandparents, and NPE
   2. **Never cold-message living matches claiming parentage, adoption, or an NPE** without documentary corroboration and careful preparation.
   3. Open with neutral genealogy questions (shared county/surname) or involve a trained search angel / mediator for sensitive revelations.
 - **Ethnicity Estimate Anti-Myth Firewall:** Commercial ethnicity percentages are statistical estimates against modern reference panels — **not genealogical proof**. They cannot identify a specific ancestor or reliably separate neighboring European populations (e.g., British vs. German vs. French).
+- **Polygenic Score (PGS) & Population-Atlas Anti-Myth Firewall:** NEVER use population-level polygenic trait/IQ/educational-attainment atlases or cross-population PGS maps as genealogical evidence. They have the wrong unit of analysis (group averages ≠ family trees), suffer severe cross-population portability decay (LD, allele-frequency, and environmental confounding), and offer zero evidence of ancestry or kinship.
 - **Indigenous Sovereignty & Tribal Enrollment Anti-Myth Firewall:** Commercial DNA tests (autosomal, Y-DNA, or mtDNA) **cannot** prove tribal membership or enroll anyone in a federally recognized Tribe or sovereign Indigenous nation. Citizenship and enrollment are governed solely by each nation's own laws, treaties, and documented historical rolls (e.g., Dawes Rolls, Baker Roll, BIA Indian Census Rolls).

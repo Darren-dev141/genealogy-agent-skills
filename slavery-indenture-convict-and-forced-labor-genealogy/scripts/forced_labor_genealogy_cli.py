@@ -2355,7 +2355,56 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_rt.add_argument('--output', default='', help='Optional output UTF-8 JSON file path')
 
+    # 8. old-bailey-transportation (LIVE DHI Old Bailey API 1674-1913)
+    p_ob = sub.add_parser(
+        'old-bailey-transportation',
+        help='LIVE query of Old Bailey Online (1674-1913) for convict transportation trials to America, Caribbean & Australia',
+    )
+    p_ob.add_argument('--query', required=True, help='Convict surname, full name, or crime (e.g., "Smith", "Cuthbertson")')
+    p_ob.add_argument('--include-all-sentences', action='store_true', help='Do not append "transported" filter term')
+    p_ob.add_argument('--limit', type=int, default=10, help='Maximum trials to return (1-50, default 10)')
+    p_ob.add_argument('--output', default='', help='Optional output UTF-8 JSON file path')
+
     return parser
+
+
+def cmd_old_bailey_transportation(args: argparse.Namespace) -> dict:
+    limit = max(1, min(int(args.limit), 50))
+    q = args.query.strip() if args.include_all_sentences else f'{args.query.strip()} transported'
+    params = urllib_parse.urlencode({'text': q, 'size': str(limit)})
+    url = f'https://www.dhi.ac.uk/api/data/oldbailey_record?{params}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    hits_obj = payload.get('hits') or {}
+    total = hits_obj.get('total')
+    if isinstance(total, dict):
+        total = total.get('value', 0)
+    trials = []
+    for item in (hits_obj.get('hits') or [])[:limit]:
+        src = item.get('_source') or {}
+        idkey = src.get('idkey', '')
+        text = re.sub(r'\s+', ' ', str(src.get('text') or '')).strip()
+        trials.append({
+            'idkey': idkey,
+            'title': src.get('title'),
+            'record_url': f'https://www.oldbaileyonline.org/record/{idkey}' if idkey else '',
+            'scan_images': src.get('images') or [],
+            'excerpt': text[:800],
+        })
+    return {
+        'tool': 'old-bailey-transportation',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query_sent': q,
+        'total_hits': total,
+        'returned': len(trials),
+        'trials': trials,
+        'next_step_pivots': [
+            '1615-1775 American/Caribbean convicts -> cross-check Peter Wilson Coldham, UK TNA T 53, and MD/VA county landing rolls.',
+            '1788-1868 Australian convicts -> pivot by trial session date into HO 11 Convict Transportation Registers, QLD CKAN (qld-convicts-indenture), Digital Panopticon & Tasmanian Conduct Registers.',
+        ],
+    }
 
 
 def main() -> None:
@@ -2369,6 +2418,7 @@ def main() -> None:
         'decode-coerced-labor-terms': cmd_decode_coerced_labor_terms,
         'pivot-paper-trail': cmd_pivot_paper_trail,
         'route-forced-labor': cmd_route_forced_labor,
+        'old-bailey-transportation': cmd_old_bailey_transportation,
     }
     try:
         data = handlers[args.command](args)

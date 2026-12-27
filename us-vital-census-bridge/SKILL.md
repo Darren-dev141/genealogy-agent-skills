@@ -77,3 +77,15 @@ Cross-process file-locked `1 req/s` polite ceiling (`/tmp/us_vital_census_rateli
 1. **Trusting NARA AI transcription without viewing the IIIF scan:** Always download and visually inspect the schedule image (e.g., `Mcopolitan` on the AI index actually read `Neopolitan, Michael` in clean ink!).
 2. **OCRing entire 400-page state PDFs sequentially:** Use `pdf-bsearch` to hit the exact alphabetical page in ~9 probes.
 3. **Stopping at the direct ancestor when an immigrant brother or sister lived decades longer:** Younger siblings often died in the 1960s–1980s with far fuller vital records and Social Security claims naming both parents.
+
+## IIIF Region Cropping & Bulk Linked US Census Datasets
+
+### 1. Deterministic IIIF Region-Crop URL Builder (`iiif-crop-url`)
+When inspecting dense 40-line census sheets or wide double-page registers served over IIIF Image API v2/v3, isolate exact horizontal bands (`pct:0,25,100,25`) or single-row crops for legible transcription:
+```bash
+uv run scripts/us_vital_census_cli.py iiif-crop-url   --base-service-url "https://example.org/iiif/2/sheet01"   --region "pct:0,40,100,15" --size "1600," --output /tmp/crop_urls.json
+```
+
+### 2. Free Bulk Linked US Census Research Datasets (`DOCUMENTED` — Research Registration / Bulk Download)
+- **IPUMS Multigenerational Longitudinal Panel (MLP v1.2, `https://usa.ipums.org/usa/mlp/mlp.shtml`):** **645+ million** crosswalked individual links across US Federal Censuses (`1850–1950`) plus **SSA NUMIDENT maiden-name linkages** bridging women across marriage surname changes!
+- **The Census Tree (`https://www.censustree.org/`):** **700+ million** linked US census records (`1850–1940`) built with machine learning and crowdsourced FamilySearch anchors — invaluable for testing competing hypotheses across decades (always verify links against original census images before grading `Tier A`!).

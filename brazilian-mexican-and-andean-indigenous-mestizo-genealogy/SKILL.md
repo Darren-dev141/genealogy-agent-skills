@@ -189,3 +189,19 @@ Before a Catholic marriage could proceed, the diocese required a pre-marital inv
 
 - Cross-process file-locked `1 req/s` polite HTTP ceiling (`/tmp/latam_deep_subgroups_ratelimit.lock`) with explicit `User-Agent`.
 - Developed under the Apache License, Version 2.0 (`LICENSE` and `NOTICE`).
+
+## Live Official IBGE Brazil & INEGI Mexico APIs
+
+### 1. Official IBGE Brazil API (`ibge-brazil`, HTTP 200 zero-key)
+Queries Brazil's **IBGE Censo Demográfico Names API** (`servicodados.ibge.gov.br/api/v2/censos/nomes/`, birth-decade frequency from `<1930` through `2010` for namesake-collision assessment) AND the **IBGE Localidades API** (`servicodados.ibge.gov.br/api/v1/localidades/`, all 5,570 official Brazilian municipalities & microregions):
+```bash
+uv run scripts/latam_deep_subgroups_cli.py ibge-brazil --name "Severino" --output /tmp/ibge_severino.json
+uv run scripts/latam_deep_subgroups_cli.py ibge-brazil --state-uf BA --filter-municipality "Cachoeira" --output /tmp/ibge_ba.json
+```
+*Cartório Mother-Municipality Rule:* Many modern Brazilian municipalities emancipated after 1950 — pre-emancipation civil acts remain in the *município-mãe* Cartório!
+
+### 2. Official INEGI Mexico Geographic Catalog (`inegi-mexico`, HTTP 200 zero-key)
+Queries Mexico's official **INEGI Marco Geoestadístico** (`gaia.inegi.org.mx/wscatgeo/mgee/` & `/mgem/{state}`) for exact state & municipal `cvegeo` codes to align Registro Civil (1859+) and Catholic parish boundaries:
+```bash
+uv run scripts/latam_deep_subgroups_cli.py inegi-mexico --state-code 14 --filter "Tepatit" --output /tmp/inegi_jalisco.json
+```

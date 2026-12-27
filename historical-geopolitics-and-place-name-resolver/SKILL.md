@@ -133,3 +133,22 @@ When an ancestor's land deed, will, or marriage bond does not appear in the coun
   3. **Looking for secular civil certificates where parish books were the state registry:** Austria, Bohemia, Galicia, Bukovina (to 1938–1949), Veneto (1816–1871), and pre-Oct 1895 Hungary relied on **ecclesiastical *Matriken***, not municipal offices.
   4. **Ignoring 1974 UK & US mother-county splits:** Searching *Cumbria* or *Allegheny County* for 18th/19th-century records misses *Cumberland/Westmorland/Lancashire* and *Westmoreland/Bedford/Cumberland* respectively.
   5. **Bypassing bot checks:** Never script around Anubis (`gov.genealogy.net`) or login gates (JewishGen)—query `wikidata-place`, `gnd-place`, and `nominatim-place` live, and escalate to browser-only gazetteers manually.
+
+## Live Pleiades Ancient Place Lookup, Open Historical Gazetteers & Uncertainty Encoding
+
+### 1. Live Pleiades Historical Place JSON (`pleiades-place`, HTTP 200 zero-key)
+Resolves classical/ancient/medieval Mediterranean, Near Eastern, and European place attestations, historical variants, and coordinates (`https://pleiades.stoa.org/places/<id>/json`):
+```bash
+uv run scripts/place_resolver_cli.py pleiades-place --id 687928 --output /tmp/pleiades_jerusalem.json
+```
+
+### 2. Companion Open Historical Gazetteers (`DOCUMENTED`)
+- **Newberry Atlas of Historical County Boundaries (`https://digital.newberry.org/ahcb/`):** Exact day-by-day US county boundary polygons (`1629–2000`) for tracing when a courthouse changed while a family never moved.
+- **World Historical Gazetteer (`https://whgazetteer.org/`):** Linked Places Format (LPF v1.1) & OpenRefine Reconciliation API v0.2 across WHG, GeoNames & Getty TGN (note: legacy `/api/index` is deprecated; Reconciliation API requires a free personal token from `whgazetteer.org/profile/`).
+- **GeoNames Bulk Gazetteer Dump (`https://download.geonames.org/export/dump/`, CC-BY):** 12M+ places and 15M+ alternate multilingual names for offline local resolution.
+
+### 3. Spatio-Temporal Uncertainty Encoding Rule
+When plotting resolved places onto a migration map (see `interactive-family-tree-builder` -> `build-migration-map`), **never flatten geographic precision**:
+- Tag exact towns/parishes as `precision: "city"`
+- Tag province/county-only attestations (e.g., *"Galicia"*, *"Calabria"*, *"Ulster"*) as `precision: "region"` (rendered as a dashed hollow ring, NOT a fake dot on a capital city)
+- Tag disputed or shifting borderlands as `precision: "estimated_border"` with `event_type: "sovereignty_shift"`!

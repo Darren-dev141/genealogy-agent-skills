@@ -2,33 +2,36 @@
 name: interactive-family-tree-builder
 description: >-
   Builds verifiable, privacy-safe, single-file interactive HTML Ahnentafel
-  family trees and GEDCOM 5.5.1 exports from researched genealogical data,
-  paired with an automated biological/chronological/provenance/living-privacy
-  sanity auditor and the complete FamilySearch tactical search & positive-
-  control zero-verification workflow. Features Ahnentafel numbering (root=1,
+  family trees, animated spatio-temporal diaspora/migration atlases, and
+  GEDCOM 5.5.1 exports from researched genealogical data, paired with an
+  automated biological/chronological/provenance/living-privacy sanity auditor
+  and the complete FamilySearch tactical search & positive-control
+  zero-verification workflow. Features Ahnentafel numbering (root=1,
   father=2n, mother=2n+1), per-fact proof tiers & source links, distinct
   surname color-coding across generations, dashed lines + '?' for unproven
-  links, clickable detail drawer with doubts & missing-document prompts,
+  links, uncertainty-encoded event-typed migration arcs & proximity-clustered
+  rings, clickable detail drawer with doubts & missing-document prompts,
   separate family-corrections overlay, strict XSS/prompt-injection escaping,
   and hard living/unknown-death PII redaction.
 ---
 
-# Interactive Family Tree Builder, Sanity Auditor & FamilySearch Tactical Playbook
+# Interactive Family Tree Builder, Migration Atlas, Sanity Auditor & FamilySearch Tactical Playbook
 
 ## Overview
-Researching records is only half of genealogy — the other half is **verifying that dates, biology, provenance, and living-person privacy actually hold together** and rendering the pedigree into a **shareable, self-contained, interactive family tree** where nobody can mistake a family rumor for a primary civil record.
+Researching records is only half of genealogy — the other half is **verifying that dates, biology, provenance, and living-person privacy actually hold together** and rendering the pedigree into a **shareable, self-contained, interactive family tree and spatio-temporal migration atlas** where nobody can mistake a family rumor for a primary civil record.
 
 This skill bundles a stdlib-only Python CLI (`scripts/family_tree_cli.py`) plus battle-tested workflows for:
 1. **FamilySearch Tactical Searching & Positive-Control Zero Verification** (without violating FamilySearch ToS or falling for silent search errors)
 2. **Automated Biological, Chronological, Provenance & Living-Privacy Auditing (`audit`)**
 3. **Single-File Interactive HTML Ahnentafel Tree Generation (`build-html`)** with distinct **surname color-coding**, **per-fact proof badges**, **dashed `?` unproven links**, **clickable detail panel**, **Main Findings & Next Documents queues**, **built-in GEDCOM export**, and a **separate family-edits overlay**
-4. **Privacy-Safe GEDCOM 5.5.1 Export (`export-gedcom`)**
+4. **Animated Spatio-Temporal Diaspora & Migration Atlas Generation (`build-migration-map`)** — offline-capable, living-redacted interactive world map with timeline scrubber, spatial proximity ring clustering, rolling "Places Added" ticker, **epistemic uncertainty glyphs** (`city` vs dashed `region` vs `✦` low-certainty vs dotted `estimated_border`), **event-typed directed arcs** (`migration`, `refuge`, `persecution`, `war`, `community`, `sovereignty_shift`), and a **Surname Color Continuity** switcher!
+5. **Privacy-Safe GEDCOM 5.5.1 Export (`export-gedcom`)**
 
-*(Methodological workflow incorporates best practices inspired by the MIT-licensed `family-tree-builder` skill in `davila7/claude-code-templates`, extended with GPS `A/B/C/D` grading, deterministic surname color-coding, and an executable stdlib audit/build/GEDCOM toolchain.)*
+*(Methodological workflow incorporates best practices inspired by the MIT-licensed `family-tree-builder` skill in `davila7/claude-code-templates` and visual spatio-temporal uncertainty storytelling principles popularized by Simpler Story Lab, extended with GPS `A/B/C/D` grading, deterministic surname color-coding, and an executable stdlib audit/build/migration-atlas/GEDCOM toolchain.)*
 
 ## Dependencies
 - `uv` (to run `scripts/family_tree_cli.py`, 100% stdlib Python 3.10+)
-- Pair with `genealogy-gps-research` and regional archive skills to gather primary documents before generating or updating the tree.
+- Pair with `genealogy-gps-research`, `historical-geopolitics-and-place-name-resolver`, and regional archive skills to gather and geocode primary documents before generating or updating the tree.
 
 ## Quick Start
 ```bash
@@ -43,7 +46,12 @@ uv run scripts/family_tree_cli.py audit \
 uv run scripts/family_tree_cli.py build-html \
   --input /path/to/tree.json --title "Ancestral Tree" --output /tmp/family_tree.html
 
-# 4. Export a strictly living-redacted GEDCOM 5.5.1 file for Gramps, RootsMagic, Ancestry, or FamilySearch
+# 4. Build an animated, uncertainty-encoded spatio-temporal migration & diaspora map (from tree.json or demo)
+uv run scripts/family_tree_cli.py build-migration-map --demo --output /tmp/migration_atlas_demo.html
+uv run scripts/family_tree_cli.py build-migration-map \
+  --input /path/to/tree.json --title "Family Migration Atlas" --output /tmp/migration_atlas.html
+
+# 5. Export a strictly living-redacted GEDCOM 5.5.1 file for Gramps, RootsMagic, Ancestry, or FamilySearch
 uv run scripts/family_tree_cli.py export-gedcom \
   --input /path/to/tree.json --output /tmp/family_tree.ged
 ```
@@ -162,3 +170,21 @@ Before delivering any updated HTML tree or GEDCOM export, **ALWAYS run `audit`**
 2. **Provenance Completeness:** Every non-empty fact must carry a valid `level` (`Document`, `Published`, `Family`, `Missing`) and `source` (unless `Missing`).
 3. **Hard Living-Privacy Audit:** Flags any living/unknown-death entry carrying dates, places, occupation, story, IDs, addresses, or contact details!
 4. **Delivery Summary:** Report (a) how many generations each branch reaches, (b) the **weakest link** holding back each line, and (c) the **single highest-leverage next document** to retrieve!
+
+---
+
+## Part 5 — Spatio-Temporal Diaspora & Migration Atlas (`build-migration-map`)
+
+When visualizing multi-century ancestral movements or community diasporas (such as Ulster-Scots migrations, Southern Italian transatlantic chains, Ashkenazi/Sephardic/Mizrahi displacement, or Great Migration corridors), never plot vague guesses as solid dots or turn dense regions into overlapping pin soup.
+
+`build-migration-map` enforces five visual-epistemic rules:
+1. **Area-Proportional Spatial Clustering:** Toggleable proximity merging combines dense nearby towns into a single area-proportional ring (preserving every underlying place & citation in the click inspector).
+2. **Epistemic Uncertainty Grammar (GPS-Mapped):**
+   - **Solid glowing circle:** `Document` / `Tier A` attested city or parish.
+   - **Dashed hollow ring (`precision: "region"`):** Province, county, or region only — never falsely pinned to a capital city.
+   - **Starburst badge (`✦`):** Low certainty (`Family` / `Missing` / unproven parent link).
+   - **Dotted gold ring (`precision: "estimated_border"`):** Historical borderland where sovereignty shifted around a stationary family.
+3. **Event-Typed Color-Coded Directed Arcs:** Distinguish **Migration & Settlement** (blue), **Refuge & Reception** (green), **Persecution & Expulsion** (red), **War & Rebellion** (orange), **Community & Institutions** (teal), and **Rule & Border Shift** (gold) — or toggle **Color by Surname** to track surname continuity across geography.
+4. **Rolling Timeline Scrubber & "Places Added" Ticker:** Scrub or animate year-by-year with an active-place counter and clickable reverse-chronological sidebar ticker.
+5. **Hard Living-Person Exclusion:** Any person with `living: true` or unknown death is stripped **before** coordinates, years, or migration arcs are serialized into the output HTML.
+

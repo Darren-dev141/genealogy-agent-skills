@@ -7,14 +7,16 @@
 # dependencies = []
 # ///
 """Stdlib-only CLI for Ahnentafel math, biological/provenance/privacy auditing,
-single-file interactive surname-colored HTML family tree generation, and
+single-file interactive surname-colored HTML family tree generation,
+animated spatio-temporal diaspora/migration atlas generation, and
 strictly living-redacted GEDCOM 5.5.1 export.
 
 Subcommands:
-  ahnentafel     Inspect Ahnentafel relationships (generation, parents, child, spouse, lineage path)
-  audit          Run biological, chronological, provenance, weakest-link & living-privacy checks on tree.json
-  build-html     Generate a self-contained, XSS-escaped, living-redacted interactive HTML family tree
-  export-gedcom  Export a strictly living-redacted GEDCOM 5.5.1 file
+  ahnentafel          Inspect Ahnentafel relationships (generation, parents, child, spouse, lineage path)
+  audit               Run biological, chronological, provenance, weakest-link & living-privacy checks on tree.json
+  build-html          Generate a self-contained, XSS-escaped, living-redacted interactive HTML family tree
+  build-migration-map Generate an animated spatio-temporal migration & diaspora map (uncertainty-encoded, event-typed arcs, proximity clustering, living-redacted)
+  export-gedcom       Export a strictly living-redacted GEDCOM 5.5.1 file
 """
 
 import argparse
@@ -647,8 +649,528 @@ def cmd_build_html(args):
     return None
 
 
+EVENT_TYPES = {
+    'migration': {'label': 'Migration & Settlement', 'color': '#38bdf8'},
+    'refuge': {'label': 'Refuge & Reception', 'color': '#22c55e'},
+    'persecution': {'label': 'Persecution & Expulsion', 'color': '#ef4444'},
+    'war': {'label': 'War & Rebellion', 'color': '#f97316'},
+    'community': {'label': 'Community & Institutions', 'color': '#14b8a6'},
+    'sovereignty_shift': {'label': 'Rule & Border Shift', 'color': '#eab308'},
+}
+
+
+DEMO_MIGRATION_DATA = {
+    'title': 'Sample Multi-Century Ancestral Migration & Diaspora Atlas (Synthetic Demo)',
+    'places': [
+        {
+            'id': 'p1', 'name': 'Ayrshire Parish, Scotland', 'lat': 55.46, 'lon': -4.63,
+            'year_start': 1620, 'year_end': 1710, 'count': 6, 'surname': 'Cuthbertson',
+            'level': 'Published', 'precision': 'region', 'event_type': 'community',
+            'source': 'Synthetic Demo — Lowland parish cluster', 'url': '',
+        },
+        {
+            'id': 'p2', 'name': 'Enniskillen, Co. Fermanagh, Ireland', 'lat': 54.34, 'lon': -7.63,
+            'year_start': 1690, 'year_end': 1850, 'count': 12, 'surname': 'Cuthbertson',
+            'level': 'Document', 'precision': 'city', 'event_type': 'migration',
+            'source': 'Synthetic Demo — Ulster Plantation & Registry of Deeds', 'url': '',
+        },
+        {
+            'id': 'p3', 'name': 'Nocara, Cosenza, Calabria, Italy', 'lat': 40.10, 'lon': 16.48,
+            'year_start': 1840, 'year_end': 1903, 'count': 8, 'surname': 'Di Leo',
+            'level': 'Document', 'precision': 'city', 'event_type': 'community',
+            'source': 'Synthetic Demo — Stato Civile Cosenza', 'url': '',
+        },
+        {
+            'id': 'p4', 'name': 'Eboli, Salerno, Campania, Italy', 'lat': 40.62, 'lon': 15.06,
+            'year_start': 1860, 'year_end': 1906, 'count': 7, 'surname': 'Napoletano',
+            'level': 'Document', 'precision': 'city', 'event_type': 'community',
+            'source': 'Synthetic Demo — Stato Civile Salerno', 'url': '',
+        },
+        {
+            'id': 'p5', 'name': 'Galicia / Lviv Borderlands', 'lat': 49.84, 'lon': 24.03,
+            'year_start': 1820, 'year_end': 1941, 'count': 14, 'surname': 'Goldstein',
+            'level': 'Document', 'precision': 'estimated_border', 'event_type': 'sovereignty_shift',
+            'source': 'Synthetic Demo — Austrian Galicia -> Poland -> USSR shift', 'url': '',
+        },
+        {
+            'id': 'p6', 'name': 'Philadelphia, Pennsylvania, USA', 'lat': 39.95, 'lon': -75.16,
+            'year_start': 1848, 'year_end': 1965, 'count': 24, 'surname': 'Cuthbertson',
+            'level': 'Document', 'precision': 'city', 'event_type': 'refuge',
+            'source': 'Synthetic Demo — NARA manifests & US Censuses', 'url': '',
+        },
+        {
+            'id': 'p7', 'name': 'New York Harbor / Ellis Island, USA', 'lat': 40.70, 'lon': -74.04,
+            'year_start': 1903, 'year_end': 1950, 'count': 15, 'surname': 'Di Leo',
+            'level': 'Document', 'precision': 'city', 'event_type': 'migration',
+            'source': 'Synthetic Demo — Port of New York passenger lists', 'url': '',
+        },
+    ],
+    'migrations': [
+        {
+            'from_id': 'p1', 'to_id': 'p2', 'year': 1690, 'event_type': 'migration',
+            'surname': 'Cuthbertson', 'label': 'Lowland Scotland -> Ulster (1690)',
+            'level': 'Published', 'uncertain': True, 'source': 'Synthetic Demo',
+        },
+        {
+            'from_id': 'p2', 'to_id': 'p6', 'year': 1848, 'event_type': 'refuge',
+            'surname': 'Cuthbertson', 'label': 'Famine-era Ulster -> Philadelphia (1848)',
+            'level': 'Document', 'uncertain': False, 'source': 'Synthetic Demo',
+        },
+        {
+            'from_id': 'p3', 'to_id': 'p7', 'year': 1903, 'event_type': 'migration',
+            'surname': 'Di Leo', 'label': 'Nocara -> New York / Philadelphia (1903)',
+            'level': 'Document', 'uncertain': False, 'source': 'Synthetic Demo',
+        },
+        {
+            'from_id': 'p4', 'to_id': 'p6', 'year': 1906, 'event_type': 'migration',
+            'surname': 'Napoletano', 'label': 'Eboli -> Pennsylvania (1906)',
+            'level': 'Document', 'uncertain': False, 'source': 'Synthetic Demo',
+        },
+        {
+            'from_id': 'p5', 'to_id': 'p7', 'year': 1939, 'event_type': 'persecution',
+            'surname': 'Goldstein', 'label': 'Forced displacement / escape from Europe (1939)',
+            'level': 'Document', 'uncertain': False, 'source': 'Synthetic Demo',
+        },
+    ],
+}
+
+
+MIGRATION_MAP_TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #111827; --card: #172033; --border: #25324a;
+    --text: #f1f5f9; --muted: #94a3b8; --gold: #f5c542;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header { padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 1.02rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; font-size: 0.82rem; cursor: pointer; }
+  button:hover { border-color: #64748b; }
+  button.primary { background: #1d4ed8; border-color: #3b82f6; }
+  .layout { display: grid; grid-template-columns: 1fr 310px; flex: 1; min-height: 0; }
+  .stage { position: relative; background: radial-gradient(circle at 50% 45%, #111c33 0%, #070b14 100%); display: flex; flex-direction: column; min-height: 0; }
+  #mapSvg { width: 100%; height: 100%; display: block; flex: 1; }
+  .scrubber { padding: 8px 14px; background: rgba(17,24,39,0.92); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+  .scrubber input[type=range] { flex: 1; accent-color: var(--gold); }
+  .legend-bar { padding: 7px 14px; background: #090e1a; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.72rem; color: var(--muted); align-items: center; }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .leg-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .leg-ring { width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed var(--gold); display: inline-block; }
+  aside { background: var(--panel); border-left: 1px solid var(--border); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .year-hero { font-size: 2.5rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--gold); }
+  .stat-sub { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+  .panel-box { background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 10px; font-size: 0.8rem; }
+  .panel-box h3 { margin: 0 0 6px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .ticker { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr; gap: 4px; max-height: 210px; overflow-y: auto; }
+  .ticker li { padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,0.03); cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+  .ticker li:hover { background: rgba(56,189,248,0.12); }
+  .badge { font-size: 0.68rem; padding: 1px 6px; border-radius: 999px; font-weight: 600; }
+  .lvl-Document { background: #14532d; color: #86efac; }
+  .lvl-Published { background: #1e3a8a; color: #93c5fd; }
+  .lvl-Family { background: #78350f; color: #fde68a; }
+  .lvl-Missing { background: #450a0a; color: #fca5a5; }
+  .privacy-note { font-size: 0.7rem; color: #64748b; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { max-height: 40vh; border-left: 0; border-top: 1px solid var(--border); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <div class="controls">
+    <button id="playBtn" class="primary" type="button">Play</button>
+    <button id="stepBack" type="button">-10y</button>
+    <button id="stepFwd" type="button">+10y</button>
+    <select id="speedSel" aria-label="Playback speed">
+      <option value="1">1x</option><option value="2" selected>2x</option><option value="5">5x</option>
+    </select>
+    <select id="colorMode" aria-label="Color mode">
+      <option value="event">Color by Event Type</option>
+      <option value="surname">Color by Surname</option>
+    </select>
+    <label style="font-size:0.78rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
+      <input type="checkbox" id="clusterToggle" checked> Merge nearby places
+    </label>
+  </div>
+</header>
+<div class="layout">
+  <div class="stage">
+    <svg id="mapSvg" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Animated historical migration map">
+      <defs>
+        <filter id="glow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      </defs>
+      <g id="graticule" stroke="#1e293b" stroke-width="0.6" opacity="0.5"></g>
+      <g id="landmasses" fill="#1e293b" stroke="#334155" stroke-width="0.8">
+        <!-- Lightweight offline world continent silhouettes (equirectangular 1000x500) -->
+        <path d="M90,75 L155,60 L235,68 L290,95 L280,145 L245,175 L220,210 L195,215 L175,180 L145,160 L110,120 Z"/>
+        <path d="M235,230 L285,235 L335,280 L315,355 L285,415 L260,410 L255,335 L235,275 Z"/>
+        <path d="M455,62 L530,52 L575,72 L565,120 L525,135 L485,138 L462,118 Z"/>
+        <path d="M460,152 L535,148 L595,180 L610,245 L580,335 L540,365 L515,310 L495,245 L455,205 Z"/>
+        <path d="M565,65 L695,55 L825,75 L865,125 L830,185 L765,220 L705,215 L655,190 L595,160 L565,125 Z"/>
+        <path d="M785,295 L865,295 L885,345 L845,380 L785,355 Z"/>
+      </g>
+      <g id="arcsLayer"></g>
+      <g id="nodesLayer"></g>
+    </svg>
+    <div class="scrubber">
+      <span id="minYrLbl" style="font-size:0.78rem;color:var(--muted)"></span>
+      <input id="yearSlider" type="range" step="1">
+      <span id="maxYrLbl" style="font-size:0.78rem;color:var(--muted)"></span>
+    </div>
+    <div class="legend-bar">
+      <span class="leg-item"><span class="leg-swatch" style="background:#38bdf8"></span>Migration</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#22c55e"></span>Refuge</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#ef4444"></span>Persecution/Expulsion</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#f97316"></span>War/Rebellion</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#14b8a6"></span>Community</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#eab308"></span>Border Shift</span>
+      <span class="leg-item"><span class="leg-ring"></span>Region only</span>
+      <span class="leg-item"><span style="color:#f5c542">✦</span>Low certainty (Tier C/D)</span>
+      <span class="leg-item"><span style="border-bottom:1.5px dotted #eab308;width:12px;display:inline-block"></span>Estimated border</span>
+    </div>
+  </div>
+  <aside>
+    <div>
+      <div class="year-hero" id="yearDisplay">—</div>
+      <div class="stat-sub" id="summaryStat">—</div>
+    </div>
+    <div class="panel-box">
+      <h3>Places Active / Added By Year</h3>
+      <ul class="ticker" id="tickerList"></ul>
+    </div>
+    <div class="panel-box" id="inspector">
+      <h3>Selected Place / Arc</h3>
+      <div style="color:var(--muted)">Click any circle, ring, or migration arc on the map to inspect GPS tier, source citation, and uncertainty flags.</div>
+    </div>
+    <div class="privacy-note">Living people & unknown-death individuals are strictly excluded from all coordinates, events, and embedded JSON.</div>
+  </aside>
+</div>
+<script>
+const ATLAS = __ATLAS_JSON__;
+const EVENT_COLORS = {
+  migration: '#38bdf8', refuge: '#22c55e', persecution: '#ef4444',
+  war: '#f97316', community: '#14b8a6', sovereignty_shift: '#eab308'
+};
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function proj(lat, lon) {
+  return { x: ((lon + 180) / 360) * 1000, y: ((90 - lat) / 180) * 500 };
+}
+// Draw subtle lat/lon grid
+(function drawGrid(){
+  const g = document.getElementById('graticule');
+  let html = '';
+  for (let lon = -150; lon <= 150; lon += 30) {
+    const x = ((lon + 180) / 360) * 1000;
+    html += `<line x1="${x}" y1="0" x2="${x}" y2="500"/>`;
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const y = ((90 - lat) / 180) * 500;
+    html += `<line x1="0" y1="${y}" x2="1000" y2="${y}"/>`;
+  }
+  g.innerHTML = html;
+})();
+
+const years = [];
+for (const p of ATLAS.places) { if (p.year_start) years.push(p.year_start); if (p.year_end) years.push(p.year_end); }
+for (const m of ATLAS.migrations) { if (m.year) years.push(m.year); }
+const minYear = years.length ? Math.min(...years) : 1700;
+const maxYear = years.length ? Math.max(...years) : 1960;
+const slider = document.getElementById('yearSlider');
+slider.min = minYear; slider.max = maxYear; slider.value = maxYear;
+document.getElementById('minYrLbl').textContent = minYear;
+document.getElementById('maxYrLbl').textContent = maxYear;
+
+let currentYear = maxYear;
+let timer = null;
+
+function clusterPlaces(active, enableCluster) {
+  if (!enableCluster) return active.map(p => ({ ...proj(p.lat, p.lon), count: p.count || 1, members: [p], primary: p }));
+  const clusters = [];
+  const THRESH = 24;
+  for (const p of active) {
+    const pt = proj(p.lat, p.lon);
+    let hit = null;
+    for (const c of clusters) {
+      if (Math.hypot(c.x - pt.x, c.y - pt.y) <= THRESH) { hit = c; break; }
+    }
+    if (hit) {
+      const w = (p.count || 1);
+      hit.x = (hit.x * hit.count + pt.x * w) / (hit.count + w);
+      hit.y = (hit.y * hit.count + pt.y * w) / (hit.count + w);
+      hit.count += w;
+      hit.members.push(p);
+    } else {
+      clusters.push({ x: pt.x, y: pt.y, count: p.count || 1, members: [p], primary: p });
+    }
+  }
+  return clusters;
+}
+
+function inspectItem(title, metaHtml) {
+  document.getElementById('inspector').innerHTML = `<h3>${esc(title)}</h3><div>${metaHtml}</div>`;
+}
+
+function renderYear(yr) {
+  currentYear = yr;
+  slider.value = yr;
+  document.getElementById('yearDisplay').textContent = yr;
+  const colorMode = document.getElementById('colorMode').value;
+  const doCluster = document.getElementById('clusterToggle').checked;
+  const activePlaces = ATLAS.places.filter(p => (p.year_start ?? minYear) <= yr && (p.year_end == null || p.year_end >= yr - 5));
+  const seenPlaces = ATLAS.places.filter(p => (p.year_start ?? minYear) <= yr);
+  const totalCount = activePlaces.reduce((a, p) => a + (p.count || 1), 0);
+  document.getElementById('summaryStat').textContent = `${activePlaces.length} active place(s) · ${totalCount} attested record(s) · ${seenPlaces.length}/${ATLAS.places.length} entered`;
+
+  // Render arcs active up to yr
+  const byId = new Map(ATLAS.places.map(p => [p.id, p]));
+  const arcsLayer = document.getElementById('arcsLayer');
+  arcsLayer.innerHTML = '';
+  for (const m of ATLAS.migrations) {
+    if ((m.year ?? minYear) > yr) continue;
+    const a = byId.get(m.from_id), b = byId.get(m.to_id);
+    if (!a || !b) continue;
+    const p1 = proj(a.lat, a.lon), p2 = proj(b.lat, b.lon);
+    const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2 - Math.min(90, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.25);
+    const col = colorMode === 'surname' ? (m.surname_color || '#38bdf8') : (EVENT_COLORS[m.event_type] || '#38bdf8');
+    const age = yr - (m.year ?? minYear);
+    const opacity = age <= 15 ? 0.95 : 0.35;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', col);
+    path.setAttribute('stroke-width', age <= 10 ? '2.4' : '1.4');
+    path.setAttribute('opacity', String(opacity));
+    if (m.uncertain) path.setAttribute('stroke-dasharray', '5 4');
+    path.style.cursor = 'pointer';
+    path.onclick = () => inspectItem(m.label || 'Migration Arc', `
+      <div><strong>Year:</strong> ${esc(m.year)} · <strong>Type:</strong> ${esc(m.event_type)}</div>
+      <div><strong>Surname:</strong> ${esc(m.surname || '—')}</div>
+      <div><strong>Evidence:</strong> <span class="badge lvl-${esc(m.level)}">${esc(m.level)}</span> ${m.uncertain ? ' · ✦ Uncertain route' : ''}</div>
+      <div style="margin-top:4px;color:var(--muted)">Source: ${esc(m.source || '—')}</div>`);
+    arcsLayer.appendChild(path);
+  }
+
+  // Render clustered proportional rings
+  const nodesLayer = document.getElementById('nodesLayer');
+  nodesLayer.innerHTML = '';
+  const clusters = clusterPlaces(activePlaces, doCluster);
+  for (const c of clusters) {
+    const p = c.primary;
+    const r = Math.min(28, 4.5 + Math.sqrt(c.count) * 3.1);
+    const col = colorMode === 'surname' ? (p.surname_color || '#f5c542') : (EVENT_COLORS[p.event_type] || '#f5c542');
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.style.cursor = 'pointer';
+    const circ = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circ.setAttribute('cx', c.x.toFixed(1)); circ.setAttribute('cy', c.y.toFixed(1)); circ.setAttribute('r', r.toFixed(1));
+    const isRegion = p.precision === 'region';
+    const isEstBorder = p.precision === 'estimated_border';
+    const isLowCert = p.level === 'Family' || p.level === 'Missing' || p.uncertain;
+    circ.setAttribute('fill', isRegion ? 'none' : col);
+    circ.setAttribute('fill-opacity', isRegion ? '0' : '0.78');
+    circ.setAttribute('stroke', isEstBorder ? '#eab308' : col);
+    circ.setAttribute('stroke-width', isRegion || isEstBorder ? '1.8' : '1.1');
+    if (isRegion) circ.setAttribute('stroke-dasharray', '4 3');
+    if (isEstBorder) circ.setAttribute('stroke-dasharray', '2 2');
+    circ.setAttribute('filter', 'url(#glow)');
+    g.appendChild(circ);
+    if (isLowCert) {
+      const star = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      star.setAttribute('x', (c.x + r + 2).toFixed(1)); star.setAttribute('y', (c.y - 2).toFixed(1));
+      star.setAttribute('fill', '#f5c542'); star.setAttribute('font-size', '10');
+      star.textContent = '✦';
+      g.appendChild(star);
+    }
+    g.onclick = () => {
+      const rows = c.members.map(m => `<div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--border)">
+        <strong>${esc(m.name)}</strong> (${esc(m.year_start || '?')}–${esc(m.year_end || '…')})<br>
+        Surname: ${esc(m.surname || '—')} · Precision: ${esc(m.precision || 'city')} · <span class="badge lvl-${esc(m.level)}">${esc(m.level)}</span><br>
+        <span style="color:var(--muted)">Source: ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc">${esc(m.source || m.url)}</a>` : esc(m.source || '—')}</span>
+      </div>`).join('');
+      inspectItem(c.members.length > 1 ? `Cluster (${c.members.length} places)` : p.name, rows);
+    };
+    nodesLayer.appendChild(g);
+  }
+
+  // Rolling ticker of most recently added places
+  const ticker = document.getElementById('tickerList');
+  const sortedSeen = [...seenPlaces].sort((a, b) => (b.year_start ?? 0) - (a.year_start ?? 0));
+  ticker.innerHTML = sortedSeen.slice(0, 18).map(p =>
+    `<li data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span style="color:var(--gold)">${esc(p.year_start ?? '?')}</span></li>`
+  ).join('');
+  ticker.querySelectorAll('li').forEach(li => {
+    li.onclick = () => {
+      const p = byId.get(li.dataset.id);
+      if (p) inspectItem(p.name, `<div>${esc(p.year_start || '?')}–${esc(p.year_end || '…')} · ${esc(p.surname || '—')} · <span class="badge lvl-${esc(p.level)}">${esc(p.level)}</span></div><div style="margin-top:4px;color:var(--muted)">Source: ${esc(p.source || '—')}</div>`);
+    };
+  });
+}
+
+function stopPlay() { if (timer) { clearInterval(timer); timer = null; } document.getElementById('playBtn').textContent = 'Play'; }
+document.getElementById('playBtn').onclick = () => {
+  if (timer) { stopPlay(); return; }
+  if (currentYear >= maxYear) currentYear = minYear;
+  document.getElementById('playBtn').textContent = 'Pause';
+  const step = () => {
+    const spd = Number(document.getElementById('speedSel').value || 2);
+    const next = currentYear + spd;
+    if (next >= maxYear) { renderYear(maxYear); stopPlay(); } else { renderYear(next); }
+  };
+  timer = setInterval(step, 120);
+};
+document.getElementById('stepBack').onclick = () => { stopPlay(); renderYear(Math.max(minYear, currentYear - 10)); };
+document.getElementById('stepFwd').onclick = () => { stopPlay(); renderYear(Math.min(maxYear, currentYear + 10)); };
+slider.oninput = e => { stopPlay(); renderYear(Number(e.target.value)); };
+document.getElementById('colorMode').onchange = () => renderYear(currentYear);
+document.getElementById('clusterToggle').onchange = () => renderYear(currentYear);
+renderYear(maxYear);
+</script>
+</body>
+</html>
+"""
+
+
+def _extract_atlas_payload(raw: dict) -> dict:
+    """Build living-redacted spatio-temporal places & migrations payload from either explicit atlas JSON or tree.json."""
+    title = raw.get('title', 'Ancestral Spatio-Temporal Migration Atlas')
+    places = []
+    migrations = []
+
+    if isinstance(raw.get('places'), list):
+        for i, pl in enumerate(raw['places']):
+            if pl.get('living') is True:
+                continue
+            lat, lon = pl.get('lat'), pl.get('lon')
+            if lat is None or lon is None:
+                continue
+            sname = str(pl.get('surname') or 'Unknown')
+            places.append({
+                'id': str(pl.get('id') or f'p{i+1}'),
+                'name': str(pl.get('name') or 'Unknown place'),
+                'lat': float(lat),
+                'lon': float(lon),
+                'year_start': pl.get('year_start'),
+                'year_end': pl.get('year_end'),
+                'count': max(1, int(pl.get('count') or 1)),
+                'surname': sname,
+                'surname_color': surname_color(sname),
+                'level': pl.get('level') if pl.get('level') in VALID_LEVELS else 'Published',
+                'precision': pl.get('precision') if pl.get('precision') in {'city', 'region', 'estimated_border'} else 'city',
+                'event_type': pl.get('event_type') if pl.get('event_type') in EVENT_TYPES else 'community',
+                'uncertain': bool(pl.get('uncertain', False)),
+                'source': str(pl.get('source') or ''),
+                'url': safe_url(pl.get('url')),
+            })
+        for m in raw.get('migrations') or []:
+            sname = str(m.get('surname') or 'Unknown')
+            migrations.append({
+                'from_id': str(m.get('from_id') or ''),
+                'to_id': str(m.get('to_id') or ''),
+                'year': m.get('year'),
+                'event_type': m.get('event_type') if m.get('event_type') in EVENT_TYPES else 'migration',
+                'surname': sname,
+                'surname_color': surname_color(sname),
+                'label': str(m.get('label') or ''),
+                'level': m.get('level') if m.get('level') in VALID_LEVELS else 'Published',
+                'uncertain': bool(m.get('uncertain', False)),
+                'source': str(m.get('source') or ''),
+            })
+    elif isinstance(raw.get('people'), list):
+        # Derive places & parent->child migration arcs automatically from geocoded deceased people in tree.json
+        by_num = {}
+        for p in raw['people']:
+            if is_living_or_unknown(p):
+                continue
+            clean = sanitize_person_for_output(p)
+            by_num[clean['ahnentafel']] = clean
+            b = p.get('birth') or {}
+            d = p.get('death') or {}
+            sname = clean['surname']
+            if b.get('lat') is not None and b.get('lon') is not None:
+                pid = f"b_{clean['ahnentafel']}"
+                by_yr = parse_year(b.get('date'))
+                dy_yr = parse_year(d.get('date'))
+                places.append({
+                    'id': pid,
+                    'name': f"{b.get('place') or clean['name']} ({clean['name']})",
+                    'lat': float(b['lat']),
+                    'lon': float(b['lon']),
+                    'year_start': by_yr,
+                    'year_end': dy_yr,
+                    'count': 1,
+                    'surname': sname,
+                    'surname_color': surname_color(sname),
+                    'level': b.get('level') if b.get('level') in VALID_LEVELS else 'Published',
+                    'precision': b.get('place_precision', 'city'),
+                    'event_type': b.get('event_type', 'community'),
+                    'uncertain': not clean['link_to_child_proven'],
+                    'source': str(b.get('source') or ''),
+                    'url': safe_url(b.get('url')),
+                })
+                if d.get('lat') is not None and d.get('lon') is not None and (d['lat'] != b['lat'] or d['lon'] != b['lon']):
+                    did = f"d_{clean['ahnentafel']}"
+                    places.append({
+                        'id': did,
+                        'name': f"{d.get('place') or clean['name']} ({clean['name']})",
+                        'lat': float(d['lat']),
+                        'lon': float(d['lon']),
+                        'year_start': dy_yr or by_yr,
+                        'year_end': dy_yr,
+                        'count': 1,
+                        'surname': sname,
+                        'surname_color': surname_color(sname),
+                        'level': d.get('level') if d.get('level') in VALID_LEVELS else 'Published',
+                        'precision': d.get('place_precision', 'city'),
+                        'event_type': d.get('event_type', 'migration'),
+                        'uncertain': not clean['link_to_child_proven'],
+                        'source': str(d.get('source') or ''),
+                        'url': safe_url(d.get('url')),
+                    })
+                    migrations.append({
+                        'from_id': pid,
+                        'to_id': did,
+                        'year': dy_yr or by_yr,
+                        'event_type': d.get('event_type', 'migration'),
+                        'surname': sname,
+                        'surname_color': surname_color(sname),
+                        'label': f"{clean['name']}: {b.get('place') or '?'} -> {d.get('place') or '?'}",
+                        'level': d.get('level') if d.get('level') in VALID_LEVELS else 'Published',
+                        'uncertain': not clean['link_to_child_proven'],
+                        'source': str(d.get('source') or b.get('source') or ''),
+                    })
+
+    return {'title': title, 'places': places, 'migrations': migrations}
+
+
+def cmd_build_migration_map(args):
+    if args.demo:
+        raw = DEMO_MIGRATION_DATA
+    else:
+        raw = json.load(open(args.input, encoding='utf-8'))
+    payload = _extract_atlas_payload(raw)
+    title = args.title or payload['title']
+    payload['title'] = title
+    atlas_json = json.dumps(payload, ensure_ascii=False).replace('</', '<\\/')
+    rendered = MIGRATION_MAP_TEMPLATE.replace('__TITLE__', html.escape(title)).replace('__ATLAS_JSON__', atlas_json)
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    with open(args.output, 'w', encoding='utf-8') as f:
+        f.write(rendered)
+    print(
+        f"Wrote animated spatio-temporal migration map to {args.output} "
+        f"({len(payload['places'])} places, {len(payload['migrations'])} arcs; living redacted)"
+    )
+    return None
+
+
 def main():
-    p = argparse.ArgumentParser(description='Interactive Ahnentafel family tree builder, sanity auditor & GEDCOM 5.5.1 exporter')
+    p = argparse.ArgumentParser(description='Interactive Ahnentafel family tree builder, migration atlas, sanity auditor & GEDCOM 5.5.1 exporter')
     sub = p.add_subparsers(dest='cmd', required=True)
 
     p1 = sub.add_parser('ahnentafel', help='Compute generation, parent, child, and lineage path for an Ahnentafel number')
@@ -668,11 +1190,19 @@ def main():
     p4.add_argument('--input', required=True)
     p4.add_argument('--output', required=True)
 
+    p5 = sub.add_parser('build-migration-map', help='Build an animated spatio-temporal migration & diaspora map (uncertainty-encoded, event-typed arcs, proximity clustering)')
+    grp5 = p5.add_mutually_exclusive_group(required=True)
+    grp5.add_argument('--input', help='Path to geocoded tree.json or places/migrations atlas JSON')
+    grp5.add_argument('--demo', action='store_true', help='Generate built-in multi-century synthetic migration demo map')
+    p5.add_argument('--title', default='')
+    p5.add_argument('--output', required=True)
+
     args = p.parse_args()
     handlers = {
         'ahnentafel': cmd_ahnentafel,
         'audit': cmd_audit,
         'build-html': cmd_build_html,
+        'build-migration-map': cmd_build_migration_map,
         'export-gedcom': cmd_export_gedcom,
     }
     result = handlers[args.cmd](args)

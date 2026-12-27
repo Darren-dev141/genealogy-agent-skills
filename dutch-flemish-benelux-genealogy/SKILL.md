@@ -124,3 +124,8 @@ uv run scripts/benelux_cli.py route-benelux \
 3. **Stopping at a Dutch marriage act without checking *Huwelijksbijlagen*:** The supplement packet holds the grandparents' death acts and military physical descriptions.
 4. **Assuming an 1811 surname was invented as an anti-Napoleon joke:** Check pre-1811 DTB/notarial records and CBG *Nederlandse Familienamenbank* etymologies first.
 5. **Searching pre-1811 Frisian/Groningen families by a frozen surname:** Trace generation-by-generation using patronymics (`-sz` / `-dr`) until the 1811–1826 *Naamsaanneming* act locks the hereditary surname.
+
+## Additional Open Dutch Colonial & OAI-PMH Interfaces
+
+- **Cape Historical Data Repository (`https://zenodo.org/records/23935169`, CC-BY-4.0, 31.3 MB):** Stellenbosch LEAP Lab open dataset for Dutch Cape Colony (*Kaap de Goede Hoop*) settlers, VOC servants, 1688 Huguenots, and enslaved individuals.
+- **Dutch Nationaal Archief OAI-PMH (`https://service.archief.nl/gaf/oai/!open_oai.OAIHandler?verb=Identify`, LIVE HTTP 200 XML):** Harvestable archival finding-aid metadata across Nationaal Archief collections (including VOC, West Indies, Suriname & Dutch East Indies inventories).

@@ -2322,6 +2322,31 @@ def main() -> None:
     p_cur.add_argument('--region', default=None, choices=['uk', 'us'], help='Optional region override (uk or us)')
     p_cur.add_argument('--output', default=None, help='Optional UTF-8 JSON output file path')
 
+    # 5. feast-day (Deterministic Moveable Christian Feast-Day Calculator)
+    p_fd = sub.add_parser(
+        'feast-day',
+        help='Compute Gregorian, Orthodox Julian & 1700-1775 German Protestant Easter + 30+ parish feast dates & marriage-ban windows',
+    )
+    p_fd.add_argument('--year', type=int, required=True, help='Historical year (1500-2100)')
+    p_fd.add_argument(
+        '--church',
+        default='all',
+        choices=['all', 'gregorian-catholic', 'protestant-german', 'julian-orthodox'],
+        help='Liturgical tradition (default: all)',
+    )
+    p_fd.add_argument('--trinity-sunday', type=int, default=None, help='Optional Nth Sunday after Trinity (e.g., 14 for "14. p. Trin.")')
+    p_fd.add_argument('--output', default=None, help='Optional UTF-8 JSON output file path')
+
+    # 6. htr-catalog (LIVE HTR-United open ground-truth historical handwriting dataset search)
+    p_htr = sub.add_parser(
+        'htr-catalog',
+        help='LIVE search of HTR-United (138+ CC open handwriting recognition ground-truth datasets) + Stanford CHURRO/Kraken guidance',
+    )
+    p_htr.add_argument('--language', default='', help='ISO 639-3 or substring language filter (e.g., fra, deu, ita, spa, lat, heb, eng, pol)')
+    p_htr.add_argument('--query', default='', help='Keyword filter across title/description (e.g., parish, notarial, civil, medieval)')
+    p_htr.add_argument('--limit', type=int, default=15, help='Max datasets to return (1-50, default 15)')
+    p_htr.add_argument('--output', default=None, help='Optional UTF-8 JSON output file path')
+
     args = parser.parse_args()
     try:
         if args.command == 'convert-calendar':
@@ -2332,12 +2357,209 @@ def main() -> None:
             data = cmd_est_birth_window(args)
         elif args.command == 'currency-convert':
             data = cmd_currency_convert(args)
+        elif args.command == 'feast-day':
+            data = cmd_feast_day(args)
+        elif args.command == 'htr-catalog':
+            data = cmd_htr_catalog(args)
         else:
             raise ValueError(f'Unknown command {args.command}')
         write_output(data, args.output)
     except Exception as exc:
         print(f'Error: {exc}', file=sys.stderr)
         sys.exit(1)
+
+
+def _gregorian_easter(year: int) -> dt.date:
+    """Meeus/Jones/Butcher algorithm for Gregorian Easter Sunday."""
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = ((h + l - 7 * m + 114) % 31) + 1
+    return dt.date(year, month, day)
+
+
+def _julian_easter_and_gregorian(year: int) -> tuple[str, dt.date]:
+    """Meeus Julian algorithm returning (Julian YYYY-MM-DD, equivalent Gregorian date)."""
+    a = year % 4
+    b = year % 7
+    c = year % 19
+    d = (19 * c + 15) % 30
+    e = (2 * a + 4 * b - d + 34) % 7
+    month = (d + e + 114) // 31
+    day = ((d + e + 114) % 31) + 1
+    julian_str = f'{year:04d}-{month:02d}-{day:02d}'
+    # Exact Julian->Gregorian offset via JDN
+    a_j = (14 - month) // 12
+    y_j = year + 4800 - a_j
+    m_j = month + 12 * a_j - 3
+    jdn = day + (153 * m_j + 2) // 5 + 365 * y_j + y_j // 4 - 32083
+    # Convert JDN to proleptic Gregorian
+    f_g = jdn + 1401 + (((4 * jdn + 274277) // 146097) * 3) // 4 - 38
+    e_g = 4 * f_g + 3
+    g_g = (e_g % 1461) // 4
+    h_g = 5 * g_g + 2
+    g_day = (h_g % 153) // 5 + 1
+    g_month = ((h_g // 153 + 2) % 12) + 1
+    g_year = e_g // 1461 - 4716 + (12 + 2 - g_month) // 12
+    return julian_str, dt.date(g_year, g_month, g_day)
+
+
+def _feast_table(easter: dt.date, tradition: str, trinity_n: int | None = None) -> dict[str, Any]:
+    offsets = {
+        'Septuagesima': -63,
+        'Sexagesima': -56,
+        'Quinquagesima / Estomihi': -49,
+        'Shrove Tuesday / Fastnacht': -47,
+        'Ash Wednesday / Aschermittwoch (Lent begins)': -46,
+        'Invocavit (1st Sun in Lent)': -42,
+        'Laetare (4th Sun in Lent)': -21,
+        'Judica (5th Sun in Lent)': -14,
+        'Palm Sunday / Palmarum': -7,
+        'Maundy Thursday / Gründonnerstag': -3,
+        'Good Friday / Karfreitag': -2,
+        'Easter Sunday / Pascha / Ostern': 0,
+        'Easter Monday': 1,
+        'Quasimodogeniti / Low Sunday': 7,
+        'Radonitsa (Orthodox commemoration of dead)': 9,
+        'Misericordias Domini': 14,
+        'Jubilate': 21,
+        'Cantate': 28,
+        'Rogate': 35,
+        'Ascension / Himmelfahrt': 39,
+        'Exaudi': 42,
+        'Pentecost / Whitsunday / Pfingsten / Троица': 49,
+        'Spirit Day / Pfingstmontag / Духов день': 50,
+        'Trinity Sunday / Trinitatis': 56,
+        'Corpus Christi / Fronleichnam': 60,
+    }
+    feasts = {name: (easter + dt.timedelta(days=off)).isoformat() for name, off in offsets.items()}
+    if trinity_n is not None and 1 <= trinity_n <= 27:
+        feasts[f'{trinity_n}th Sunday after Trinity ({trinity_n}. p. Trin.)'] = (
+            easter + dt.timedelta(days=56 + 7 * trinity_n)
+        ).isoformat()
+    # First Sunday of Advent: Sunday nearest Nov 30 (between Nov 27 and Dec 3)
+    nov30 = dt.date(easter.year, 11, 30)
+    # weekday(): Mon=0..Sun=6; distance to nearest Sunday
+    diff_back = (nov30.weekday() + 1) % 7
+    advent1 = nov30 - dt.timedelta(days=diff_back) if diff_back <= 3 else nov30 + dt.timedelta(days=7 - diff_back)
+    return {
+        'tradition': tradition,
+        'easter_sunday': easter.isoformat(),
+        'moveable_feasts': feasts,
+        'marriage_ban_windows_closed_seasons': {
+            'lent_closed_season': f"{(easter - dt.timedelta(days=46)).isoformat()} to {(easter + dt.timedelta(days=7)).isoformat()}",
+            'advent_closed_season': f"{advent1.isoformat()} to {dt.date(easter.year + 1, 1, 6).isoformat()}",
+            'note': 'Catholic, Lutheran, Anglican & Orthodox parishes routinely banned marriages during Lent and Advent (tempus clausum) without bishop dispensation.',
+        },
+    }
+
+
+def cmd_feast_day(args: argparse.Namespace) -> dict[str, Any]:
+    yr = int(args.year)
+    if yr < 1500 or yr > 2100:
+        raise ValueError('Year must be between 1500 and 2100')
+    greg_easter = _gregorian_easter(yr)
+    jul_str, orth_greg = _julian_easter_and_gregorian(yr)
+
+    # 1700-1775 German Protestant Improved Calendar (Verbesserter Kalender) astronomical Easter quirk
+    prot_easter = greg_easter
+    prot_note = 'Matches Gregorian Easter.'
+    if yr in (1724, 1744):
+        prot_easter = greg_easter - dt.timedelta(days=7)
+        prot_note = (
+            f'HISTORICAL QUIRK ({yr}): German Protestant states used Kepler astronomical tables (1700-1775) '
+            f'and celebrated Easter ONE FULL WEEK EARLIER ({prot_easter.isoformat()}) than Catholic parishes ({greg_easter.isoformat()})!'
+        )
+    elif yr < 1700:
+        prot_note = 'Before 1700, German Protestant states (and England/colonies until 1752) observed Julian Easter.'
+
+    fixed_parish_feasts = {
+        'Epiphany / Heilige Drei Könige': f'{yr}-01-06',
+        'Candlemas / Lichtmess': f'{yr}-02-02',
+        'Annunciation / Lady Day': f'{yr}-03-25',
+        'St. John Baptist / Midsummer / Johannis': f'{yr}-06-24',
+        'St. Peter & Paul': f'{yr}-06-29',
+        'Assumption / Mariä Himmelfahrt': f'{yr}-08-15',
+        'Michaelmas / Michaelis': f'{yr}-09-29',
+        'All Saints / Allerheiligen': f'{yr}-11-01',
+        'Martinmas / Martini': f'{yr}-11-11',
+        'St. Andrew / Andreas': f'{yr}-11-30',
+        'Christmas / Weihnachten': f'{yr}-12-25',
+    }
+
+    out: dict[str, Any] = {
+        'tool': 'feast-day',
+        'status': 'DETERMINISTIC_COMPUTED',
+        'year': yr,
+        'fixed_parish_feasts': fixed_parish_feasts,
+        'german_protestant_1700_1775_note': prot_note,
+    }
+    if args.church in ('all', 'gregorian-catholic'):
+        out['gregorian_catholic'] = _feast_table(greg_easter, 'Gregorian (Catholic & post-1775 Protestant)', args.trinity_sunday)
+    if args.church in ('all', 'protestant-german'):
+        out['protestant_german'] = _feast_table(prot_easter, 'German Protestant (Verbesserter Kalender)', args.trinity_sunday)
+    if args.church in ('all', 'julian-orthodox'):
+        orth_tbl = _feast_table(orth_greg, 'Orthodox / Pre-Reform Julian (converted to Gregorian)', args.trinity_sunday)
+        orth_tbl['easter_sunday_julian_old_style'] = jul_str
+        out['julian_orthodox'] = orth_tbl
+    return out
+
+
+def cmd_htr_catalog(args: argparse.Namespace) -> dict[str, Any]:
+    from urllib import request as urllib_request
+    url = 'https://raw.githubusercontent.com/HTR-United/htr-united/master/catalog.json'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        catalog = json.loads(resp.read().decode('utf-8', errors='replace'))
+
+    lang_f = args.language.strip().lower()
+    q_f = args.query.strip().lower()
+    matches = []
+    for cid, meta in catalog.items():
+        if not isinstance(meta, dict):
+            continue
+        langs = [str(x).lower() for x in (meta.get('language') or [])]
+        title = str(meta.get('title') or '')
+        desc = str(meta.get('description') or '')
+        if lang_f and not any(lang_f in lg for lg in langs):
+            continue
+        if q_f and q_f not in (title + ' ' + desc).lower():
+            continue
+        matches.append({
+            'id': cid,
+            'title': title,
+            'language': meta.get('language') or [],
+            'script_type': meta.get('script-type'),
+            'time': meta.get('time'),
+            'license': meta.get('license'),
+            'url': meta.get('url'),
+            'description': desc[:260],
+        })
+    lim = max(1, min(int(args.limit), 50))
+    return {
+        'tool': 'htr-catalog',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'total_catalog_datasets': len(catalog),
+        'matched_count': len(matches),
+        'returned': len(matches[:lim]),
+        'datasets': matches[:lim],
+        'open_htr_stack_recommendations': [
+            'Stanford CHURRO (EMNLP 2025, 3B open-weight VLM trained on 99,491 historical pages across 46 language clusters): https://github.com/stanford-oval/Churro',
+            'Kraken + eScriptorium (open-source HTR engine excelling at RTL, diacritics, Kurrent, Syriac, Hebrew & IIIF PAGE/ALTO export): https://kraken.re/',
+            'PARESv3 French Historical Parish HTR Dataset (CC-BY-4.0): https://zenodo.org/records/15719530',
+        ],
+    }
 
 
 if __name__ == '__main__':

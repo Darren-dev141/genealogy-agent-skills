@@ -111,3 +111,7 @@ Cross-process file-locked `1 req/s` polite ceiling (`/tmp/ulster_scots_ratelimit
 1. **Searching only `Cuthbertson` in 1901 Fermanagh or 1879–1890 civil births:** One couple's 6 children can span `Culvertson`, `Culbertson`, `Cuthbertson`, and `Cutherbertson` in a single decade.
 2. **Ignoring the Registry of Deeds because you think "everything burned in 1922":** The Registry of Deeds (1708–present) was housed at Henrietta Street, NOT the Four Courts, and survived intact!
 3. **Treating surname origin as proven descent:** Scottish Commissariot testaments prove *where* a surname clustered before the Plantation, not a direct grandfather link without bridging parish/estate records.
+
+## National Library of Scotland Open Directories (`DOCUMENTED`)
+
+- **NLS Scotland Data Foundry (`https://data.nls.uk/`, CC0 / Public Domain):** 700+ OCR-searchable **Scottish Post Office Directories (1773–1911)** covering Glasgow, Ayrshire, Renfrewshire, Lanarkshire, and Edinburgh — ideal for tracing Lowland Scottish cousins who stayed behind or migrated back across the North Channel from Ulster (download via browser as datacenter GET returns HTTP 405).

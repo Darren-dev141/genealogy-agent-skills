@@ -115,3 +115,8 @@ uv run scripts/african_diaspora_cli.py route-diaspora \
 
 ## Rate Limiting & Attribution
 Cross-process file-locked `1 req/s` polite ceiling (`/tmp/african_diaspora_ratelimit.lock`). Never bypass CAPTCHAs or logins. Part C's Brazilian slavery archival workflow was inspired by the MIT-licensed [`genealogia-brasil`](https://github.com/jotage0410/genealogia-brasil) handbook and adapted independently under Apache-2.0.
+
+## Open SlaveVoyages Code & Linked US Census Crosswalks (`DOCUMENTED`)
+
+- **SlaveVoyages Open Data & Schema (`https://github.com/rice-crc/voyages-api` + `https://www.slavevoyages.org/`):** Open voyage-level datasets covering 36,000+ Trans-Atlantic and Intra-American voyages.
+- **IPUMS MLP v1.2 (`https://usa.ipums.org/usa/mlp/mlp.shtml`, 645M census links 1850–1950 + SSA NUMIDENT maiden-name linkages) & Census Tree (`https://www.censustree.org/`, 700M+ links):** Massive research-grade longitudinal crosswalks that help track post-1870 African American households and Great Migration moves across decades (always verify against original census images).

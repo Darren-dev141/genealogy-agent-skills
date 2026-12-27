@@ -292,9 +292,163 @@ def write_output(data: dict, output_path: str):
     print(f'Success! Data written to: {output_path}')
 
 
+def search_open_library(query: str, limit: int) -> dict:
+    lim = max(1, min(int(limit), 50))
+    url = f'https://openlibrary.org/search.json?{urllib_parse.urlencode({"q": query.strip(), "limit": str(lim)})}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    docs = []
+    for d in payload.get('docs') or []:
+        oclc_list = d.get('oclc') or []
+        docs.append({
+            'title': d.get('title'),
+            'authors': (d.get('author_name') or [])[:4],
+            'first_publish_year': d.get('first_publish_year'),
+            'publishers': (d.get('publisher') or [])[:3],
+            'oclc': oclc_list[:3],
+            'ia_ids': (d.get('ia') or [])[:3],
+            'openlibrary_url': f"https://openlibrary.org{d.get('key')}" if d.get('key') else '',
+        })
+    return {
+        'tool': 'open-library',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query': query,
+        'total_found': payload.get('numFound', len(docs)),
+        'returned': len(docs),
+        'books': docs,
+    }
+
+
+def lookup_hathitrust_oclc(oclc: str) -> dict:
+    clean = re.sub(r'\D+', '', str(oclc))
+    if not clean:
+        raise ValueError('Provide a numeric OCLC identifier')
+    url = f'https://catalog.hathitrust.org/api/volumes/brief/oclc/{clean}.json'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    return {
+        'tool': 'hathitrust-oclc',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'oclc': clean,
+        'record_count': len(payload.get('records') or {}),
+        'item_count': len(payload.get('items') or []),
+        'records': payload.get('records') or {},
+        'items': payload.get('items') or [],
+    }
+
+
+def search_wellcome(query: str, limit: int) -> dict:
+    lim = max(1, min(int(limit), 50))
+    url = f'https://api.wellcomecollection.org/catalogue/v2/works?{urllib_parse.urlencode({"query": query.strip(), "pageSize": str(lim)})}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    works = []
+    for w in payload.get('results') or []:
+        wid = w.get('id', '')
+        works.append({
+            'id': wid,
+            'title': w.get('title'),
+            'work_type': (w.get('workType') or {}).get('label'),
+            'physical_description': w.get('physicalDescription'),
+            'catalogue_url': f'https://wellcomecollection.org/works/{wid}' if wid else '',
+        })
+    return {
+        'tool': 'wellcome',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query': query,
+        'total_results': payload.get('totalResults', len(works)),
+        'returned': len(works),
+        'works': works,
+        'note': 'Wellcome Collection holds digitized London/Glasgow Bills of Mortality, historical hospital/asylum registers, colonial medical reports, and IIIF manuscripts.',
+    }
+
+
+def search_zenodo_datasets(query: str, limit: int) -> dict:
+    lim = max(1, min(int(limit), 50))
+    url = f'https://zenodo.org/api/records?{urllib_parse.urlencode({"q": query.strip(), "size": str(lim), "sort": "bestmatch"})}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    recs = []
+    for r in (payload.get('hits') or {}).get('hits') or []:
+        meta = r.get('metadata') or {}
+        files = r.get('files') or []
+        recs.append({
+            'record_id': r.get('id'),
+            'title': meta.get('title'),
+            'publication_date': meta.get('publication_date'),
+            'doi': r.get('doi'),
+            'license': (meta.get('license') or {}).get('id'),
+            'url': (r.get('links') or {}).get('self_html') or f"https://zenodo.org/records/{r.get('id')}",
+            'file_count': len(files),
+            'files_preview': [{'key': f.get('key'), 'size_bytes': f.get('size')} for f in files[:5]],
+        })
+    return {
+        'tool': 'zenodo-datasets',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query': query,
+        'total_hits': (payload.get('hits') or {}).get('total', len(recs)),
+        'returned': len(recs),
+        'records': recs,
+        'notable_genealogy_datasets': [
+            'CompGen FOKO (1.28M German surname-town-denomination records): https://zenodo.org/records/61683',
+            'Cape Historical Data Repository (South Africa/Huguenot/Dutch/enslaved): https://zenodo.org/records/23935169',
+            'Historically Irish Surnames (492 root/variant clusters): https://zenodo.org/records/20985',
+            'Middlesex Vagrant Lives 1777-1786 (14,789 records): https://zenodo.org/records/13103',
+            'PARESv3 French Historical Parish HTR dataset: https://zenodo.org/records/15719530',
+            'Ancient DNA on the Map (burial coordinates & haplogroups): https://zenodo.org/records/24136690',
+        ],
+    }
+
+
+def search_wikisource(query: str, lang: str, limit: int) -> dict:
+    lim = max(1, min(int(limit), 50))
+    safe_lang = re.sub(r'[^a-z\-]', '', lang.lower()) or 'en'
+    params = urllib_parse.urlencode({
+        'action': 'query',
+        'list': 'search',
+        'srsearch': query.strip(),
+        'srlimit': str(lim),
+        'format': 'json',
+    })
+    url = f'https://{safe_lang}.wikisource.org/w/api.php?{params}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    qobj = payload.get('query') or {}
+    hits = []
+    for s in qobj.get('search') or []:
+        title = s.get('title', '')
+        snippet = re.sub(r'<[^>]+>', '', str(s.get('snippet') or ''))
+        hits.append({
+            'title': title,
+            'pageid': s.get('pageid'),
+            'wordcount': s.get('wordcount'),
+            'snippet': html_lib.unescape(snippet),
+            'url': f"https://{safe_lang}.wikisource.org/wiki/{urllib_parse.quote(title.replace(' ', '_'))}",
+        })
+    return {
+        'tool': 'wikisource',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'language': safe_lang,
+        'query': query,
+        'total_hits': (qobj.get('searchinfo') or {}).get('totalhits', len(hits)),
+        'returned': len(hits),
+        'hits': hits,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description='Open European, British Gazette, Europeana, Wikidata & Internet Archive Full-Text CLI'
+        description='Open European, British Gazette, Europeana, Wikidata, Open Library, HathiTrust, Wellcome, Zenodo & Internet Archive CLI'
     )
     sub = parser.add_subparsers(dest='command', required=True)
 
@@ -337,6 +491,31 @@ def main():
     p_wd.add_argument('--limit', type=int, required=True, help='Maximum rows to return')
     p_wd.add_argument('--output', required=True, help='Output JSON path')
 
+    p_ol = sub.add_parser('open-library', help='LIVE search of Open Library (county histories, genealogies, OCLC IDs for HathiTrust pivot)')
+    p_ol.add_argument('--query', required=True, help='Book/genealogy/county search query')
+    p_ol.add_argument('--limit', type=int, default=10, help='Max books (1-50, default 10)')
+    p_ol.add_argument('--output', required=True, help='Output JSON path')
+
+    p_ht = sub.add_parser('hathitrust-oclc', help='LIVE lookup of HathiTrust Digital Library volumes by OCLC number (18M+ digitized books)')
+    p_ht.add_argument('--oclc', required=True, help='Numeric OCLC identifier (e.g., from open-library output)')
+    p_ht.add_argument('--output', required=True, help='Output JSON path')
+
+    p_wc = sub.add_parser('wellcome', help='LIVE search of Wellcome Collection (Bills of Mortality, hospital registers, colonial medical reports)')
+    p_wc.add_argument('--query', required=True, help='Search query (e.g., "bills of mortality", "asylum register")')
+    p_wc.add_argument('--limit', type=int, default=10, help='Max works (1-50, default 10)')
+    p_wc.add_argument('--output', required=True, help='Output JSON path')
+
+    p_zen = sub.add_parser('zenodo-datasets', help='LIVE search of Zenodo open CC historical demography, surname, parish HTR & archival datasets')
+    p_zen.add_argument('--query', required=True, help='Dataset search query (e.g., "FOKO", "parish register", "Irish surnames", "Cape Historical")')
+    p_zen.add_argument('--limit', type=int, default=10, help='Max datasets (1-50, default 10)')
+    p_zen.add_argument('--output', required=True, help='Output JSON path')
+
+    p_ws = sub.add_parser('wikisource', help='LIVE search of multilingual Wikisource digitized biographical dictionaries & primary texts')
+    p_ws.add_argument('--query', required=True, help='Search query (e.g., surname, historical place, or DNB/ADB biography)')
+    p_ws.add_argument('--lang', default='en', help='Wikisource language edition (default en; also de, fr, it, pl, es, ru, nl)')
+    p_ws.add_argument('--limit', type=int, default=10, help='Max hits (1-50, default 10)')
+    p_ws.add_argument('--output', required=True, help='Output JSON path')
+
     args = parser.parse_args()
     try:
         if args.command == 'openarch':
@@ -353,6 +532,16 @@ def main():
             if not args.entity and not args.sparql:
                 raise ValueError('Provide either --entity or --sparql')
             data = query_wikidata(args.entity, args.sparql, args.limit)
+        elif args.command == 'open-library':
+            data = search_open_library(args.query, args.limit)
+        elif args.command == 'hathitrust-oclc':
+            data = lookup_hathitrust_oclc(args.oclc)
+        elif args.command == 'wellcome':
+            data = search_wellcome(args.query, args.limit)
+        elif args.command == 'zenodo-datasets':
+            data = search_zenodo_datasets(args.query, args.limit)
+        elif args.command == 'wikisource':
+            data = search_wikisource(args.query, args.lang, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)

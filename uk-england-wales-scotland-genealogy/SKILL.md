@@ -136,3 +136,17 @@ uv run scripts/uk_genealogy_cli.py route-uk \
 
 ## Rate Limiting
 All live HTTP requests in `scripts/uk_genealogy_cli.py` use a cross-process `fcntl` file lock (`/tmp/uk_genealogy_ratelimit.lock`) enforcing a polite **1 request/second** ceiling with Wikimedia-compliant `User-Agent` headers and exponential backoff on `429`/`5xx`.
+
+## Live Old Bailey Online API & Open British/Scottish Bulk Datasets
+
+### 1. Live Old Bailey Online Trial Search (`old-bailey`, 1674–1913)
+Queries the Digital Humanities Institute JSON API (`https://www.dhi.ac.uk/api/data/oldbailey_record`, HTTP 200 zero-key) across **203,163** London & Middlesex criminal trials with verbatim full text and direct GIF page-scan URLs:
+```bash
+uv run scripts/uk_genealogy_cli.py old-bailey --query "Cuthbertson" --limit 10 --output /tmp/old_bailey.json
+```
+Always inspect `scan_images` to verify verbatim parish residences, occupations, witness relationships, and ages.
+
+### 2. High-Value Open Bulk Datasets (`DOCUMENTED` — Browser / Direct Download)
+- **National Library of Scotland Data Foundry (`https://data.nls.uk/`, CC0 / Public Domain):** 700+ digitized **Scottish Post Office Directories (1773–1911)** with full-text OCR, *Gazetteer of Scotland*, *Scottish Book Trade Index*, and *Scots Abroad* (note: automated datacenter GET returns HTTP 405; download cleanly in browser).
+- **Middlesex Vagrant Lives 1777–1786 (`https://zenodo.org/records/13103`, CC-BY-4.0):** 14,789 pauper/vagrant settlement examinations naming birth parishes and family ties across England, Scotland, and Ireland.
+- **Wellcome Collection Bills of Mortality & Hospital Registers (`open_archives_cli.py wellcome`):** Live zero-key JSON API for historical London/Glasgow Bills of Mortality and asylum/hospital registers.

@@ -85,3 +85,8 @@ uv run scripts/indian_archives_cli.py route-subgroup \
 
 ## Rate Limiting
 Cross-process file-locked `1 req/s` ceiling (`/tmp/indian_archives_ratelimit.lock`).
+
+## Open British India Medical & Mortality Archives (`DOCUMENTED` + Live Wellcome Cross-Link)
+
+- **National Library of Scotland Data Foundry — *Medical History of British India (1850–1920)* (`https://data.nls.uk/`, CC0 / Public Domain):** Digitized official reports covering sanitation, vaccination, hospitals, lunatic asylums, famine mortality, and cantonment medical officers across Bengal, Madras, Bombay, Punjab, and Burma (download via browser as datacenter GET returns HTTP 405).
+- **Wellcome Collection Live API (`open_archives_cli.py wellcome`):** Zero-key JSON API indexing colonial Indian medical/epidemiological reports and hospital records alongside British Library IOR/N ecclesiastical returns.

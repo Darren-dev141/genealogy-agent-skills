@@ -131,3 +131,7 @@ uv run scripts/sub_saharan_african_cli.py route-african-region \
 1. **Tag every claim's evidence tier** (direct colonial/mission entry vs. indirect oral *Abtirsi*/*Oríkì* triangulation) and state calendar conversions explicitly (`Yekatit 23, 1888 E.C. = 1896-03-01 Gregorian`).
 2. **Never invent or extrapolate** missing generations in an oral chain, never conflate shared Akan day-names or Ethiopian father-names as hereditary surnames, and never cite commercial DNA percentages as documentary lineage proof.
 3. **Redact living individuals** in any exported research summary or family tree.
+
+## Open Bulk Southern African Historical Demography Dataset (`DOCUMENTED`)
+
+- **Cape Historical Data Repository (`https://zenodo.org/records/23935169`, CC-BY-4.0, 31.3 MB, Stellenbosch University LEAP Lab):** Standardized historical demographic tables covering Cape Colony Dutch settlers, 1688 Huguenot refugees, enslaved people, free blacks, and Khoesan records — downloadable directly from Zenodo (discoverable via `open_archives_cli.py zenodo-datasets --query "Cape Historical Data Repository"`).

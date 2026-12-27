@@ -9,10 +9,12 @@
 """Stdlib-only CLI for DNA & Genetic Genealogy Methodology.
 
 Subcommands:
-  cm-relationship  Shared cM Project v4.0 empirical relationship lookup, HIR/FIR, Double-Cousin & Endogamy flags
-  leeds-cluster    Deterministic Dana Leeds Method clustering (70-400 cM) with overlap & endogamy-hairball detection
-  xdna-filter      Exact X-DNA Ahnentafel inheritance filter (no consecutive males) and ancestor path prover
-  wato-plan        Genetic Genealogy WATO/Mirror-Tree/Y-DNA/mtDNA research plan with NPE & anti-myth firewalls
+  cm-relationship    Shared cM Project v4.0 empirical relationship lookup, HIR/FIR, Double-Cousin & Endogamy flags
+  leeds-cluster      Deterministic Dana Leeds Method clustering (70-400 cM) with overlap & endogamy-hairball detection
+  xdna-filter        Exact X-DNA Ahnentafel inheritance filter (no consecutive males) and ancestor path prover
+  wato-plan          Genetic Genealogy WATO/Mirror-Tree/Y-DNA/mtDNA research plan with NPE, PGS & anti-myth firewalls
+  yfull-lookup       LIVE query of YFull YTree JSON (SNP branch path, formed/TMRCA ages & 95% CIs, subclades)
+  ancient-dna-search LIVE query of Zenodo/Poseidon/AADR open ancient DNA archives & PhyloTree mtDNA references
 
 Writes structured UTF-8 JSON to --output (or stdout if --output is omitted).
 Never scrapes or bypasses AncestryDNA, 23andMe, MyHeritage, GEDmatch, or FTDNA login walls.
@@ -24,6 +26,11 @@ import argparse
 import json
 import os
 import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Any
 
 
@@ -1378,9 +1385,28 @@ def cmd_wato_plan(args: argparse.Namespace) -> dict[str, Any]:
                     'Commercial autosomal, Y-DNA, or mtDNA tests CANNOT enroll anyone into a federally recognized Tribe or sovereign Indigenous nation. '
                     'Tribal citizenship is governed exclusively by each nation\'s own laws, treaties, and documented historical rolls (e.g., Dawes Rolls, Baker Roll, BIA Indian Census Rolls) — never by DNA ethnicity percentages.'
                 ),
+                'polygenic_score_and_population_atlas_firewall': (
+                    'NEVER cite population-level polygenic score (PGS) atlases or cross-population trait/IQ/educational-attainment PGS rankings as genealogical evidence. '
+                    'Population PGS averages have the wrong unit of analysis (group aggregates != individual kinships), suffer severe cross-population portability decay from LD/allele-frequency/environmental confounding, and provide ZERO genealogical proof.'
+                ),
             },
         },
         'documented_external_tools': [
+            {
+                'name': 'YFull YTree JSON (LIVE in yfull-lookup)',
+                'url': 'https://raw.githubusercontent.com/YFullTeam/YTree/master/current_tree.json',
+                'status': 'LIVE_API_VERIFIED (open JSON phylogenetic tree with formed/TMRCA ages & 95% CIs)',
+            },
+            {
+                'name': 'Poseidon Community Archive & AADR Ancient DNA (LIVE Zenodo search in ancient-dna-search)',
+                'url': 'https://github.com/poseidon-framework/community-archive',
+                'status': 'LIVE_API_VERIFIED (open ancient burial coordinates & Y/mtDNA haplogroups for deep-time context only)',
+            },
+            {
+                'name': 'PhyloTree / HaploGrep mtDNA Reference',
+                'url': 'https://github.com/seppinho/haplogrep-cmd',
+                'status': 'DOCUMENTED (open mtDNA phylogeny & haplogroup classifier)',
+            },
             {
                 'name': 'DNA Painter — Shared cM Project v4 & WATO',
                 'url': 'https://dnapainter.com/',
@@ -1406,6 +1432,165 @@ def cmd_wato_plan(args: argparse.Namespace) -> dict[str, Any]:
 
 
 # =============================================================================
+# 5. LIVE YFull YTree JSON Lookup (yfull-lookup)
+# =============================================================================
+YFULL_TREE_URL = 'https://raw.githubusercontent.com/YFullTeam/YTree/master/current_tree.json'
+HTTP_HEADERS = {'User-Agent': 'GenealogyAgentSkills/1.0 (https://github.com/ItIsCuthNotCup/genealogy-agent-skills)'}
+
+
+def _load_yfull_tree(refresh: bool = False) -> tuple[dict[str, Any], str]:
+    cache_path = os.path.join(tempfile.gettempdir(), 'yfull_current_tree_cache.json')
+    if not refresh and os.path.exists(cache_path) and (time.time() - os.path.getmtime(cache_path)) < 86400:
+        with open(cache_path, encoding='utf-8') as fh:
+            return json.load(fh), 'cache_24h'
+    req = urllib.request.Request(YFULL_TREE_URL, headers=HTTP_HEADERS)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read().decode('utf-8', errors='replace')
+    data = json.loads(raw)
+    try:
+        with open(cache_path, 'w', encoding='utf-8') as fh:
+            fh.write(raw)
+    except OSError:
+        pass
+    return data, 'live_github_raw'
+
+
+def _ybp_to_calendar(ybp: Any) -> str | None:
+    try:
+        val = int(ybp)
+    except (TypeError, ValueError):
+        return None
+    year = 1950 - val
+    return f'{year} CE' if year > 0 else f'{abs(year) + 1} BCE'
+
+
+def cmd_yfull_lookup(args: argparse.Namespace) -> dict[str, Any]:
+    tree, source_mode = _load_yfull_tree(refresh=bool(args.refresh))
+    query = (args.haplogroup or args.snp or '').strip().upper()
+    if not query:
+        raise ValueError('Provide --haplogroup or --snp')
+    search_by = 'haplogroup' if args.haplogroup else 'snp'
+
+    matches: list[dict[str, Any]] = []
+
+    def walk(node: dict[str, Any], path: list[str]) -> None:
+        nid = str(node.get('id') or '')
+        cur_path = path + ([nid] if nid else [])
+        snps_raw = str(node.get('snps') or '')
+        snp_tokens = [s.strip().upper() for s in snps_raw.replace('/', ',').split(',') if s.strip()]
+        hit = False
+        if search_by == 'haplogroup':
+            if nid.upper() == query or (query.startswith(('R-', 'I-', 'J-', 'E-', 'G-', 'N-', 'Q-', 'O-', 'C-', 'T-', 'L-', 'H-', 'D-', 'A-', 'B-')) and nid.upper() == query):
+                hit = True
+        else:
+            if query in snp_tokens or nid.upper().endswith('-' + query):
+                hit = True
+
+        if hit:
+            tmrca = node.get('tmrca')
+            formed = node.get('formed')
+            try:
+                tmrca_int = int(tmrca) if tmrca is not None else None
+            except (TypeError, ValueError):
+                tmrca_int = None
+            if tmrca_int is None:
+                era_note = 'TMRCA not yet estimated; check downstream Big Y-700 / YFull samples.'
+            elif tmrca_int <= 800:
+                era_note = 'GENEALOGICAL SURNAME ERA (<=800 ybp): Directly actionable for surname-project & documentary paper-trail triangulation.'
+            elif tmrca_int <= 2000:
+                era_note = 'MEDIEVAL / ANTIQUITY ERA (800-2000 ybp): Defines deep clan/regional lineage; requires downstream private SNPs to resolve post-1500 ancestors.'
+            else:
+                era_note = 'PREHISTORIC ERA (>2000 ybp): Deep population-history clade only — CANNOT prove a historical surname or family link by itself.'
+
+            matches.append({
+                'clade_id': nid,
+                'lineage_path': cur_path,
+                'defining_snps_preview': snp_tokens[:25],
+                'total_defining_snps': len(snp_tokens),
+                'formed_ybp': formed,
+                'formed_approx': _ybp_to_calendar(formed),
+                'tmrca_ybp': tmrca,
+                'tmrca_approx': _ybp_to_calendar(tmrca),
+                'tmrca_ci95_low_ybp': node.get('tmrcalowage'),
+                'tmrca_ci95_high_ybp': node.get('tmrcahighage'),
+                'immediate_subclades': [c.get('id') for c in (node.get('children') or []) if c.get('id')][:20],
+                'subclade_count': len(node.get('children') or []),
+                'genealogical_era_interpretation': era_note,
+            })
+        for child in node.get('children') or []:
+            if len(matches) < args.limit:
+                walk(child, cur_path)
+
+    walk(tree, [])
+    return {
+        'tool': 'yfull-lookup',
+        'status': 'LIVE_API_VERIFIED',
+        'source_url': YFULL_TREE_URL,
+        'source_mode': source_mode,
+        'query': query,
+        'search_by': search_by,
+        'match_count': len(matches),
+        'matches': matches,
+        'scope_warning': 'Y-DNA traces ONLY the single direct patrilineal line (1 of 2^g ancestors). Always verify post-1500 ancestry with documentary records.',
+    }
+
+
+# =============================================================================
+# 6. LIVE Ancient DNA Open Archive Search (ancient-dna-search)
+# =============================================================================
+def cmd_ancient_dna_search(args: argparse.Namespace) -> dict[str, Any]:
+    q = f'({args.query}) AND ("ancient DNA" OR aDNA OR Poseidon OR AADR OR haplogroup)'
+    params = urllib.parse.urlencode({'q': q, 'size': str(min(max(1, args.limit), 20)), 'sort': 'bestmatch'})
+    url = f'https://zenodo.org/api/records?{params}'
+    req = urllib.request.Request(url, headers=HTTP_HEADERS)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+
+    hits = []
+    for rec in (payload.get('hits') or {}).get('hits') or []:
+        meta = rec.get('metadata') or {}
+        hits.append({
+            'record_id': rec.get('id'),
+            'title': meta.get('title'),
+            'publication_date': meta.get('publication_date'),
+            'doi': rec.get('doi'),
+            'license': (meta.get('license') or {}).get('id'),
+            'url': (rec.get('links') or {}).get('self_html') or f"https://zenodo.org/records/{rec.get('id')}",
+            'creators': [c.get('name') for c in (meta.get('creators') or [])[:4]],
+        })
+
+    return {
+        'tool': 'ancient-dna-search',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query': args.query,
+        'total_hits': (payload.get('hits') or {}).get('total', len(hits)),
+        'records': hits,
+        'curated_open_references': [
+            {
+                'name': 'Poseidon Community Ancient DNA Archive (Open GitHub)',
+                'url': 'https://github.com/poseidon-framework/community-archive',
+                'scope': 'Standardized open packages of published ancient DNA genomes with radiocarbon dates and site coordinates.',
+            },
+            {
+                'name': 'Ancient DNA on the Map (Zenodo 24136690, CC-BY-4.0)',
+                'url': 'https://zenodo.org/records/24136690',
+                'scope': 'Georeferenced open table of ancient human burials, radiocarbon dates, and published Y-DNA/mtDNA haplogroups.',
+            },
+            {
+                'name': 'PhyloTree / HaploGrep mtDNA Classifier',
+                'url': 'https://github.com/seppinho/haplogrep-cmd',
+                'scope': 'Canonical open mtDNA haplogroup phylogeny for matrilineal verification.',
+            },
+        ],
+        'genealogical_boundary_warning': (
+            'Ancient DNA provides deep archaeological & Bronze/Iron Age migration context (1,000-10,000+ years ago) — '
+            'NOT direct documentary proof of post-1500 CE named ancestors. Never cite population PGS atlases as genealogy.'
+        ),
+    }
+
+
+# =============================================================================
 # Output Writer & CLI Parser
 # =============================================================================
 def write_output(data: dict[str, Any], output_path: str) -> None:
@@ -1422,7 +1607,7 @@ def write_output(data: dict[str, Any], output_path: str) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description='DNA & Genetic Genealogy Methodology CLI (100% stdlib, deterministic)'
+        description='DNA & Genetic Genealogy Methodology CLI (100% stdlib, deterministic + live YFull/Zenodo)'
     )
     sub = parser.add_subparsers(dest='command', required=True)
 
@@ -1463,7 +1648,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 4. wato-plan
     p_wato = sub.add_parser(
         'wato-plan',
-        help='Generate Genetic Genealogy WATO/Mirror-Tree/Y-DNA/mtDNA plan with NPE & anti-myth firewalls',
+        help='Generate Genetic Genealogy WATO/Mirror-Tree/Y-DNA/mtDNA plan with NPE, PGS & anti-myth firewalls',
     )
     p_wato.add_argument(
         '--scenario',
@@ -1473,6 +1658,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_wato.add_argument('--endogamy', action='store_true', help='Include Endogamy & Pedigree Collapse mitigation protocol')
     p_wato.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
+    # 5. yfull-lookup (LIVE YFull YTree JSON)
+    p_yf = sub.add_parser(
+        'yfull-lookup',
+        help='LIVE lookup of YFull YTree JSON clade lineage, defining SNPs, formed/TMRCA ages & 95% CIs',
+    )
+    grp_yf = p_yf.add_mutually_exclusive_group(required=True)
+    grp_yf.add_argument('--haplogroup', help='Exact YFull clade ID (e.g., R-U106, I-M253, J-M267)')
+    grp_yf.add_argument('--snp', help='Defining SNP name (e.g., U106, L21, M269, BY3368)')
+    p_yf.add_argument('--limit', type=int, default=5, help='Max matches to return (default 5)')
+    p_yf.add_argument('--refresh', action='store_true', help='Bypass 24h local cache and fetch fresh YFull JSON')
+    p_yf.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
+    # 6. ancient-dna-search (LIVE Zenodo Poseidon/AADR query)
+    p_adna = sub.add_parser(
+        'ancient-dna-search',
+        help='LIVE Zenodo search for open Poseidon/AADR ancient DNA datasets & PhyloTree mtDNA references',
+    )
+    p_adna.add_argument('--query', required=True, help='Region, archaeological culture, or haplogroup (e.g., Scotland, Bell Beaker, R-L21)')
+    p_adna.add_argument('--limit', type=int, default=8, help='Max Zenodo datasets to return (default 8)')
+    p_adna.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
 
     return parser
 
@@ -1489,6 +1695,10 @@ def main() -> None:
             data = cmd_xdna_filter(args)
         elif args.command == 'wato-plan':
             data = cmd_wato_plan(args)
+        elif args.command == 'yfull-lookup':
+            data = cmd_yfull_lookup(args)
+        elif args.command == 'ancient-dna-search':
+            data = cmd_ancient_dna_search(args)
         else:
             sys.exit(1)
         write_output(data, args.output)

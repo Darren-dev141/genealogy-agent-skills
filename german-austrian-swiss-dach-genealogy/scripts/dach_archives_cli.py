@@ -997,6 +997,16 @@ def main():
     p_rte.add_argument('--event-type', choices=['birth', 'marriage', 'death'], default=None, help='Event type for PStG privacy check')
     p_rte.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
 
+    # 7. foko-lookup (LIVE Zenodo 61683 metadata + local foko.csv 1.28M German surname-town-denomination parser)
+    p_fk = sub.add_parser(
+        'foko-lookup',
+        help='LIVE Zenodo 61683 CompGen FOKO (1.28M German surname-town-denomination corpus) metadata OR local foko.csv micro-geolocation',
+    )
+    p_fk.add_argument('--surname', default='', help='Surname to geolocate inside local --foko-csv (case-insensitive exact/prefix)')
+    p_fk.add_argument('--foko-csv', default='', help='Optional path to downloaded Zenodo 61683 foko.csv (96 MB CC-BY-SA-4.0)')
+    p_fk.add_argument('--limit', type=int, default=25, help='Max town clusters to return (default 25)')
+    p_fk.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
+
     args = parser.parse_args()
     try:
         if args.command == 'matricula':
@@ -1013,12 +1023,86 @@ def main():
             if (args.event_year is None) != (args.event_type is None):
                 raise ValueError('Provide BOTH --event-year and --event-type together, or omit both.')
             data = route_dach_region(args.region, args.town, args.event_year, args.event_type)
+        elif args.command == 'foko-lookup':
+            data = query_foko_lookup(args.surname, args.foko_csv, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)
     except Exception as e:
         print(f'Error: {e}', file=sys.stderr)
         sys.exit(1)
+
+
+def query_foko_lookup(surname: str, foko_csv: str, limit: int) -> dict:
+    import csv
+    from collections import Counter
+
+    zenodo_api = 'https://zenodo.org/api/records/61683'
+    if foko_csv and os.path.isfile(foko_csv):
+        target = surname.strip().lower()
+        if not target:
+            raise ValueError('Provide --surname when scanning --foko-csv')
+        town_counts: Counter = Counter()
+        denom_counts: Counter = Counter()
+        sample_rows = []
+        total_matches = 0
+        with open(foko_csv, encoding='utf-8', errors='replace', newline='') as fh:
+            reader = csv.reader(fh, delimiter=';' if ';' in fh.readline() else ',')
+            fh.seek(0)
+            header = next(reader, [])
+            for row in reader:
+                if not row:
+                    continue
+                joined = ' '.join(row[:2]).lower()
+                if target in joined:
+                    total_matches += 1
+                    town = row[2].strip() if len(row) > 2 else 'Unknown'
+                    denom = row[5].strip() if len(row) > 5 else 'Unknown'
+                    town_counts[town] += 1
+                    if denom:
+                        denom_counts[denom] += 1
+                    if len(sample_rows) < 20:
+                        sample_rows.append(row[:8])
+        return {
+            'tool': 'foko-lookup',
+            'mode': 'local_foko_csv_micro_geolocation',
+            'status': 'LOCAL_CORPUS_PARSED',
+            'surname_query': surname,
+            'total_matching_entries': total_matches,
+            'top_town_clusters': [{'town': t, 'count': c} for t, c in town_counts.most_common(max(1, limit))],
+            'denomination_distribution': dict(denom_counts.most_common(10)),
+            'header': header[:8],
+            'sample_rows': sample_rows,
+            'dataset_license': 'CC-BY-SA-4.0 (DAGV / CompGen FOKO, Zenodo record 61683)',
+        }
+
+    req = urllib_request.Request(zenodo_api, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        rec = json.loads(resp.read().decode('utf-8', errors='replace'))
+    meta = rec.get('metadata') or {}
+    files = [
+        {
+            'filename': f.get('key'),
+            'size_mb': round((f.get('size') or 0) / (1024 * 1024), 2),
+            'download_url': (f.get('links') or {}).get('self'),
+        }
+        for f in (rec.get('files') or [])
+    ]
+    return {
+        'tool': 'foko-lookup',
+        'mode': 'zenodo_live_metadata',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': zenodo_api,
+        'title': meta.get('title'),
+        'doi': rec.get('doi'),
+        'license': (meta.get('license') or {}).get('id'),
+        'files': files,
+        'how_to_use': (
+            'Download foko.csv (~96 MB, 1.28M German/Austrian/Swiss/Prussian/Silesian/Bohemian surname-town-denomination-year rows) '
+            'from files[0].download_url, then re-run: foko-lookup --foko-csv /path/to/foko.csv --surname "<Surname>" '
+            'to triangulate ancestral villages & confessions when US records only say "Germany" or "Prussia".'
+        ),
+    }
 
 
 if __name__ == '__main__':

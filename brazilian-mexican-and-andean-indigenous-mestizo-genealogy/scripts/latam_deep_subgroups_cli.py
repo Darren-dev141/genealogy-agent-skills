@@ -2090,7 +2090,107 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_route.add_argument('--output', default=None)
 
+    # 8. ibge-brazil (LIVE Official IBGE Names Decade Frequency + Municipalities)
+    p_ibge = sub.add_parser(
+        'ibge-brazil',
+        help='LIVE query of Official IBGE Brazil API (Census name frequency by decade pre-1930..2010 OR state municipalities)',
+    )
+    grp_ib = p_ibge.add_mutually_exclusive_group(required=True)
+    grp_ib.add_argument('--name', help='Given name (or rare surname-as-given-name) to query IBGE decade frequency (e.g., "Maria", "Severino")')
+    grp_ib.add_argument('--state-uf', help='2-letter Brazilian state UF code to list official municipalities (e.g., SP, BA, MG, PE, RS)')
+    p_ibge.add_argument('--filter-municipality', default='', help='Optional substring filter when listing --state-uf municipalities')
+    p_ibge.add_argument('--output', default=None)
+
+    # 9. inegi-mexico (LIVE Official INEGI Mexico Geographic Catalog: states & municipalities cvegeo)
+    p_in = sub.add_parser(
+        'inegi-mexico',
+        help='LIVE query of Official INEGI Mexico Marco Geoestadístico API (states & municipal cvegeo codes)',
+    )
+    p_in.add_argument('--state-code', default='', help='2-digit INEGI state code (e.g. 14=Jalisco, 19=Nuevo Leon, 20=Oaxaca). Omit to list all 32 states.')
+    p_in.add_argument('--filter', default='', help='Optional substring filter for state or municipality name')
+    p_in.add_argument('--output', default=None)
+
     return parser
+
+
+def cmd_ibge_brazil(args: argparse.Namespace) -> dict[str, Any]:
+    hdrs = {'User-Agent': 'GenealogyAgentSkills/1.0'}
+    if args.name:
+        clean = urllib_parse.quote(args.name.strip().lower())
+        url = f'https://servicodados.ibge.gov.br/api/v2/censos/nomes/{clean}'
+        req = urllib_request.Request(url, headers=hdrs)
+        with urllib_request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode('utf-8', errors='replace'))
+        return {
+            'tool': 'ibge-brazil',
+            'mode': 'census-name-decades',
+            'status': 'LIVE_API_VERIFIED',
+            'api_endpoint': url,
+            'query': args.name,
+            'results': data,
+            'note': 'Official IBGE Censo Demográfico given-name frequency by birth decade (pre-1930 through 2010) — helps assess namesake collision risk in Brazilian Cartórios.',
+        }
+    uf = args.state_uf.strip().upper()
+    url = f'https://servicodados.ibge.gov.br/api/v1/localidades/estados/{urllib_parse.quote(uf)}/municipios'
+    req = urllib_request.Request(url, headers=hdrs)
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        muns = json.loads(resp.read().decode('utf-8', errors='replace'))
+    needle = args.filter_municipality.strip().lower()
+    out = []
+    for m in muns:
+        name = m.get('nome', '')
+        if needle and needle not in name.lower():
+            continue
+        mic = m.get('microrregiao') or {}
+        meso = mic.get('mesorregiao') or {}
+        out.append({
+            'ibge_id': m.get('id'),
+            'municipality': name,
+            'microregion': mic.get('nome'),
+            'mesoregion': meso.get('nome'),
+        })
+    return {
+        'tool': 'ibge-brazil',
+        'mode': 'state-municipalities',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'state_uf': uf,
+        'total_matching': len(out),
+        'municipalities': out[:100],
+        'note': 'Historical pre-1950 Brazilian civil records often sit in the older mother-municipality (município-mãe) Cartório before emancipation.',
+    }
+
+
+def cmd_inegi_mexico(args: argparse.Namespace) -> dict[str, Any]:
+    hdrs = {'User-Agent': 'GenealogyAgentSkills/1.0'}
+    sc = args.state_code.strip()
+    if sc:
+        sc = sc.zfill(2)
+        url = f'https://gaia.inegi.org.mx/wscatgeo/mgem/{urllib_parse.quote(sc)}'
+        mode = 'municipalities'
+    else:
+        url = 'https://gaia.inegi.org.mx/wscatgeo/mgee/'
+        mode = 'states'
+    req = urllib_request.Request(url, headers=hdrs)
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    rows = payload.get('datos') or []
+    needle = args.filter.strip().lower()
+    if needle:
+        rows = [
+            r for r in rows
+            if needle in str(r.get('nom_agee', '')).lower() or needle in str(r.get('nom_agem', '')).lower()
+        ]
+    return {
+        'tool': 'inegi-mexico',
+        'mode': mode,
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'state_code': sc or 'ALL',
+        'total_matching': len(rows),
+        'records': rows[:150],
+        'note': 'Official INEGI Marco Geoestadístico cvegeo codes for locating Mexican Registro Civil (1859+) and Catholic parish jurisdictions.',
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2104,6 +2204,8 @@ def main(argv: list[str] | None = None) -> int:
         'decode-casta-and-orthography': cmd_decode_casta_and_orthography,
         'decode-dispensa-and-padron': cmd_decode_dispensa_and_padron,
         'route-latam-deep': cmd_route_latam_deep,
+        'ibge-brazil': cmd_ibge_brazil,
+        'inegi-mexico': cmd_inegi_mexico,
     }
     try:
         payload = dispatch[args.command](args)

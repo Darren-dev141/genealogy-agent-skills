@@ -800,6 +800,72 @@ def cmd_route_nordic(args: argparse.Namespace) -> dict:
     return {"country": c, "era": era, "route": v}
 
 
+def cmd_ksamsok_se(args: argparse.Namespace) -> dict:
+    limit = max(1, min(int(args.limit), 50))
+    q_parts = [f'text="{args.query.strip()}"']
+    if args.parish:
+        q_parts.append(f'parishName="{args.parish.strip()}"')
+    if args.county:
+        q_parts.append(f'countyName="{args.county.strip()}"')
+    cql = " AND ".join(q_parts)
+    params = urllib_parse.urlencode({
+        "method": "search",
+        "hitsPerPage": str(limit),
+        "query": cql,
+        "x-api": "test",
+        "recordSchema": "presentation",
+    })
+    url = f"https://kulturarvsdata.se/ksamsok/api?{params}"
+    req = urllib_request.Request(
+        url,
+        headers={
+            "User-Agent": "GenealogyAgentSkills/1.0",
+            "Accept": "application/json",
+        },
+    )
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    res = payload.get("result") or {}
+    raw_recs = res.get("records") or []
+    if isinstance(raw_recs, dict):
+        raw_recs = raw_recs.get("record") or []
+    if isinstance(raw_recs, dict):
+        raw_recs = [raw_recs]
+    records = []
+    for item in raw_recs:
+        rec = item.get("record") if isinstance(item, dict) and "record" in item else item
+        if not isinstance(rec, dict):
+            continue
+        pres = rec.get("pres:item") or rec.get("item") or rec
+        if not isinstance(pres, dict):
+            pres = {}
+        # Extract presentation label/type/uri/thumbnail defensively across K-samsök JSON shapes
+        def _val(obj):
+            if isinstance(obj, dict):
+                return obj.get("content") or obj.get("#text") or obj.get("value") or str(obj)
+            if isinstance(obj, list) and obj:
+                return _val(obj[0])
+            return obj
+        records.append({
+            "label": _val(pres.get("pres:itemLabel") or pres.get("itemLabel")),
+            "type": _val(pres.get("pres:type") or pres.get("type")),
+            "description": str(_val(pres.get("pres:description") or pres.get("description") or ""))[:400],
+            "organization": _val(pres.get("pres:organization") or pres.get("organization")),
+            "id": _val(pres.get("pres:id") or pres.get("id")),
+            "uri": _val(pres.get("pres:representations") or pres.get("pres:idLabel") or pres.get("uri") or ""),
+        })
+    return {
+        "tool": "ksamsok-se",
+        "status": "LIVE_API_VERIFIED",
+        "api_endpoint": url,
+        "cql_query": cql,
+        "total_hits": res.get("totalHits", len(records)),
+        "returned": len(records),
+        "records": records,
+        "note": "Swedish National Heritage Board (Riksantikvarieämbetet) K-samsök aggregates Swedish churches, gravestones, portraits, farmsteads, and regional museum archives.",
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Nordic & Scandinavian genealogy helper CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -835,7 +901,15 @@ def main() -> None:
     p_lib.add_argument("--limit", type=int, default=10, help="Max results (1-50, default 10)")
     p_lib.add_argument("--output", required=True, help="Output JSON path")
 
-    # 4. nordic-name-shift (deterministic)
+    # 4. ksamsok-se (live HTTP-200 Swedish National Heritage Board)
+    p_ks = sub.add_parser("ksamsok-se", help="LIVE query of Swedish National Heritage Board K-samsök (churches, gravestones, portraits, museums)")
+    p_ks.add_argument("--query", required=True, help="Search term (e.g., surname, farm, church, or gravestone inscription)")
+    p_ks.add_argument("--parish", default="", help="Optional Swedish parish name (socken)")
+    p_ks.add_argument("--county", default="", help="Optional Swedish county name (län)")
+    p_ks.add_argument("--limit", type=int, default=10, help="Max results (1-50, default 10)")
+    p_ks.add_argument("--output", required=True, help="Output JSON path")
+
+    # 5. nordic-name-shift (deterministic)
     p_ns = sub.add_parser("nordic-name-shift", help="Generate patronymics, orthographic/US variants & naming warnings")
     p_ns.add_argument("--father-given", required=True, help="Father's given name (e.g., Anders, Ole, Jón)")
     p_ns.add_argument("--mother-given", default="", help="Optional mother's given name")
@@ -844,7 +918,7 @@ def main() -> None:
     p_ns.add_argument("--country", required=True, choices=["sweden", "norway", "denmark", "finland", "iceland"])
     p_ns.add_argument("--output", required=True, help="Output JSON path")
 
-    # 5. route-nordic (deterministic)
+    # 6. route-nordic (deterministic)
     p_rt = sub.add_parser("route-nordic", help="Route primary archives & traps for Nordic countries")
     p_rt.add_argument("--country", required=True, choices=["sweden", "norway", "denmark", "finland", "iceland", "all"])
     p_rt.add_argument("--era", default="all", choices=["all", "pre-1800", "1800-1900", "1900-present", "emigration"])
@@ -855,6 +929,7 @@ def main() -> None:
         "nb-no": cmd_nb_no,
         "riksarkivet-se": cmd_riksarkivet_se,
         "libris-se": cmd_libris_se,
+        "ksamsok-se": cmd_ksamsok_se,
         "nordic-name-shift": cmd_nordic_name_shift,
         "route-nordic": cmd_route_nordic,
     }

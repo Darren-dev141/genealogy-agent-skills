@@ -173,3 +173,7 @@ When the Old Age Pensions Act took effect on **1 January 1909** (passed 1908), I
 2. **1922 Four Courts Fire Myth Firewall:** Never tell a researcher that "all Irish records burned in 1922." Catholic parish registers (`registers.nli.ie`), 1901/1911 censuses, civil registration (1845/1864+), Griffith's Valuation, Revision Books, Tithe Applotment, Petty Sessions, and the Registry of Deeds (1708+) all survived.
 3. **"Missing 1864–1880 Catholic Baptism" & Penal-Law Myth:** Penal Laws suppressed institutional recordkeeping in the 1700s, causing late register starts in poorer rural parishes (1820s–1850s), NOT post-1864 civil omissions—post-1864 civil births missing from indexes are usually due to **late registration, border-county SRD misfiling, prefix dropping (`O'`), or given-name Anglicization (`Diarmuid`/`Jeremiah`)**.
 4. **Strict Living-Privacy Guardrail:** Never scrape, extract, or publish vital data for living individuals. Strictly enforce Irish statutory cutoffs (**100 years for births, 75 years for marriages, 50 years for deaths**).
+
+## Open Bulk Irish Surname-Variant Benchmark (`DOCUMENTED`)
+
+- **Historically Irish Surnames (`https://zenodo.org/records/20985`, CC-BY-4.0):** 492 root/variant Irish surname clusters validated against the 1841 London Census — useful for checking whether an Anglicized or `O'`/`Mac`-stripped emigrant surname in British/US records clusters with known 19th-century Irish migrant variants (always verify via `open_archives_cli.py zenodo-datasets` or direct Zenodo download).

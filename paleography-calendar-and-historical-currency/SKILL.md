@@ -183,3 +183,22 @@ Used across Germany, Austria, Switzerland, Alsace, Bohemia, Pomerania, Silesia, 
   - **Guinea** = `21s` (`£1 1s 0d` = `252d`) | **Mark (English)** = `13s 4d` (`160d`) | **Crown** = `5s` | **Half-crown** = `2s 6d` | **Florin** = `2s` | **Groat** = `4d`.
   - **Shorthand:** `12/6` = `12s 6d`; `12/-` = `12s 0d`; `£45.12.6` = `£45 12s 6d`.
 - **Historical Context Discipline:** Never quote naive single-number "today's dollars/pounds" CPI conversions for 17th–19th century probates—relative prices of land, labor, grain, and manufactured goods diverged enormously. Compare probate sums against **era daily laborer wages** and **work-year equivalents** (`currency-convert --year YYYY`), which directly tell you whether an ancestor left a pauper's chattels, a modest artisan/smallholder household, or substantial yeoman/gentry wealth.
+
+## Moveable Christian Feast-Day Calculator & Open Historical HTR Stack
+
+### 1. Deterministic Moveable Christian Feast-Day Calculator (`feast-day`)
+Pre-1800 parish registers frequently date baptisms, marriages, and burials by liturgical feast days (*"Dominica 14. post Trinitatis"*, *"Quasimodogeniti"*, *"Троица"*, *"Radonitsa"*) instead of numeric calendar days. `feast-day` computes exact Gregorian Catholic/Protestant Easter, Julian Orthodox Easter (with Gregorian conversion), **AND the 1700–1775 German Protestant *Verbesserter Kalender* astronomical Easter quirk** (where German Protestant parishes celebrated Easter **one full week earlier than Catholic parishes in 1724 and 1744**!), plus Lent/Advent *tempus clausum* marriage-ban windows:
+```bash
+uv run scripts/paleography_dates_cli.py feast-day --year 1744 --trinity-sunday 14 --output /tmp/feast_1744.json
+uv run scripts/paleography_dates_cli.py feast-day --year 1885 --church julian-orthodox --output /tmp/feast_1885.json
+```
+
+### 2. Live Open HTR Ground-Truth Catalog (`htr-catalog`) & Modern Historical OCR/HTR Stack
+Queries the live **HTR-United** catalog (`https://raw.githubusercontent.com/HTR-United/htr-united/master/catalog.json`, 138 CC-licensed historical handwriting ground-truth datasets) by ISO 639-3 language or keyword:
+```bash
+uv run scripts/paleography_dates_cli.py htr-catalog --language fra --query "parish" --limit 10 --output /tmp/htr_fra.json
+```
+**Recommended Open Historical HTR Toolchain (`DOCUMENTED`):**
+- **Stanford CHURRO (`https://github.com/stanford-oval/Churro`, EMNLP 2025):** 3B open-weight VLM specialized for historical OCR/HTR trained on `Churro-DS` (99,491 pages across 46 historical language clusters).
+- **Kraken + eScriptorium (`https://kraken.re/`):** Open-source HTR engine with best-in-class handling of RTL scripts (Hebrew, Arabic, Syriac), heavy diacritics, Kurrentschrift, and IIIF PAGE/ALTO XML export.
+- **PARESv3 French Historical Parish HTR (`https://zenodo.org/records/15719530`, CC-BY-4.0):** Open ground-truth corpus for French parish registers.

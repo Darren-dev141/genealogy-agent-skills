@@ -253,6 +253,18 @@ def main():
     p_pdf.add_argument('--window', type=int, default=2, help='Adjacent pages to scan around hit (default 2)')
     p_pdf.add_argument('--output', required=True, help='Output JSON path')
 
+    p_crop = sub.add_parser(
+        'iiif-crop-url',
+        help='Build deterministic IIIF Image API v2/v3 region-crop URLs to isolate a single census row or parish entry',
+    )
+    p_crop.add_argument('--base-service-url', required=True, help='IIIF Image service base URL (without /region/size/rotation/quality.fmt)')
+    p_crop.add_argument('--region', default='pct:0,0,100,25', help='IIIF region (e.g. "pct:0,40,100,15" or "x,y,w,h" or "full")')
+    p_crop.add_argument('--size', default='1600,', help='IIIF size (e.g. "1600,", "full", "max", "pct:50")')
+    p_crop.add_argument('--rotation', default='0', help='Rotation degrees (0, 90, 180, 270)')
+    p_crop.add_argument('--quality', default='default', choices=['default', 'color', 'gray', 'bitonal'])
+    p_crop.add_argument('--fmt', default='jpg', choices=['jpg', 'png', 'webp'])
+    p_crop.add_argument('--output', required=True, help='Output JSON path')
+
     args = parser.parse_args()
     try:
         if args.command == 'census1950':
@@ -261,6 +273,23 @@ def main():
             data = download_1950_image(args.image, args.output_jpg)
         elif args.command == 'pdf-bsearch':
             data = binary_search_alpha_pdf(args.pdf, args.surname, args.window)
+        elif args.command == 'iiif-crop-url':
+            base = args.base_service_url.rstrip('/')
+            crop_url = f'{base}/{args.region}/{args.size}/{args.rotation}/{args.quality}.{args.fmt}'
+            data = {
+                'tool': 'iiif-crop-url',
+                'status': 'DETERMINISTIC_COMPUTED',
+                'info_json_url': f'{base}/info.json',
+                'cropped_image_url': crop_url,
+                'full_image_url': f'{base}/full/max/0/default.{args.fmt}',
+                'strip_bands_pct': [
+                    f'{base}/pct:0,0,100,25/{args.size}/{args.rotation}/{args.quality}.{args.fmt}',
+                    f'{base}/pct:0,25,100,25/{args.size}/{args.rotation}/{args.quality}.{args.fmt}',
+                    f'{base}/pct:0,50,100,25/{args.size}/{args.rotation}/{args.quality}.{args.fmt}',
+                    f'{base}/pct:0,75,100,25/{args.size}/{args.rotation}/{args.quality}.{args.fmt}',
+                ],
+                'note': 'Use pct:x,y,w,h strips to inspect dense census/parish scans at readable resolution without downloading giant multi-megabyte full sheets blindly.',
+            }
         else:
             sys.exit(1)
         write_output(data, args.output)

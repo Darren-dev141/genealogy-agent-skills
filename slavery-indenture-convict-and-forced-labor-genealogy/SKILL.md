@@ -189,3 +189,15 @@ uv run scripts/forced_labor_genealogy_cli.py route-forced-labor \
 1. **Person-First Dignity:** Use respectful, person-first terminology (*enslaved person*, *convict transport*, *indentured laborer*, *forced laborer*) in analysis and reports. Preserve archaic or dehumanizing terminology **strictly inside verbatim source citations or search queries** when necessary to locate historical records.
 2. **Evidence Integrity (`A/B/C/D`):** Never treat an unlabelled 1850/1860 Slave Schedule tick mark, a family myth ("Irish Slaves", "all Brazilian/Gulag/Ostarbeiter records burned"), or a surname coincidence as genealogical proof without corroborating primary records.
 3. **Living-Privacy & Trauma Safeguard:** Never expose PII (dates of birth, addresses, medical/criminal details, ID numbers) of living individuals or likely-living 20th-century survivors (WWII forced laborers, EVZ claimants, Gulag/deportation survivors, or living descendants). Respect statutory closure periods and kinship-access rules.
+
+## Live Old Bailey Transportation API & SlaveVoyages Open Data
+
+### 1. Live Old Bailey Convict Transportation Search (`old-bailey-transportation`, 1674–1913)
+Directly queries the 203,163-record Old Bailey JSON API (`https://www.dhi.ac.uk/api/data/oldbailey_record`, HTTP 200 zero-key) for convict trials sentenced to transportation to Colonial America, the Caribbean, or Australia:
+```bash
+uv run scripts/forced_labor_genealogy_cli.py old-bailey-transportation --query "Cuthbertson" --limit 10 --output /tmp/ob_convicts.json
+```
+Pivot from trial session dates into Peter Wilson Coldham / TNA `T 53` (pre-1776 America) or `HO 11` / QLD CKAN (`qld-convicts-indenture`) / Tasmanian Conduct Registers (1788–1868 Australia).
+
+### 2. SlaveVoyages Open Data (`DOCUMENTED`, Open GitHub)
+- **SlaveVoyages API & Dataset Repository (`https://github.com/rice-crc/voyages-api`):** Open-source backend and voyage-level data tables covering 36,000+ Trans-Atlantic and Intra-American voyages (note: legacy `/api/voyages` paths return 404; consult the repository's current v2 schema or official portal exports at `https://www.slavevoyages.org/`).

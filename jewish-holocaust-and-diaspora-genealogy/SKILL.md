@@ -167,3 +167,9 @@ Use `uv run scripts/jewish_archives_cli.py reunify-plan` AND pair with **`family
 
 ## Rate Limiting
 Cross-process file-locked `1 req/s` polite ceiling (`/tmp/jewish_archives_ratelimit.lock`). Never bypass CAPTCHAs, Cloudflare gates, or logins.
+
+## Spatio-Temporal Diaspora & Uncertainty Mapping (3,000-Year Context)
+
+When mapping a Jewish family's multi-generation journey across shifting empires, expulsions, Shoah deportations, and postwar refuge (e.g., Galicia/Pale → Vienna/Antwerp → New York/Israel, or Iraq/Yemen/Libya/Iran → Israel/Americas), pair this skill with `interactive-family-tree-builder` (`build-migration-map`):
+- **Encode Event Causality Honestly:** Separate voluntary economic migration (`migration`, blue), asylum/Aliyah/resettlement (`refuge`, green), pogroms/expulsions/Shoah deportations (`persecution`, red), wartime dislocation (`war`, orange), communal institution building (`community`, teal), and stationary families whose town changed countries (`sovereignty_shift`, gold).
+- **Never Fake Missing Precision or Counts:** Use `precision: "region"` (dashed hollow ring) when only a gubernia/region is known, `uncertain: true` (`✦` starburst) for memory-only leads (e.g., single Page of Testimony or Yizkor recollection), and `precision: "estimated_border"` for shifting Pale/Galician/Bessarabian borders.

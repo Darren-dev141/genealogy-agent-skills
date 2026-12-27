@@ -1561,6 +1561,15 @@ def main() -> None:
     p_pb.add_argument('--year', type=int, default=None, help='Optional target year context')
     p_pb.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
 
+    # 8. us-census-geocode (LIVE US Census Bureau Geocoder JSON API)
+    p_cg = sub.add_parser(
+        'us-census-geocode',
+        help='LIVE US Census Bureau Address Geocoder (exact lat/lon, normalized address, county/tract for Sanborn & FAN mapping)',
+    )
+    p_cg.add_argument('--address', required=True, help='Full US street address (e.g., "18 W Chelten Ave, Philadelphia, PA")')
+    p_cg.add_argument('--include-geographies', action='store_true', help='Also query Census tract/county/block geographies')
+    p_cg.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
+
     args = parser.parse_args()
     try:
         if args.command == 'sanborn-maps':
@@ -1577,12 +1586,59 @@ def main() -> None:
             data = cmd_fan_matrix(args)
         elif args.command == 'probate-playbook':
             data = cmd_probate_playbook(args)
+        elif args.command == 'us-census-geocode':
+            data = cmd_us_census_geocode(args)
         else:
             raise ValueError(f'Unknown command: {args.command}')
         write_output(data, args.output)
     except Exception as e:
         print(f'Error: {e}', file=sys.stderr)
         sys.exit(1)
+
+
+def cmd_us_census_geocode(args: argparse.Namespace) -> dict:
+    returntype = 'geographies' if args.include_geographies else 'locations'
+    params = {
+        'address': args.address.strip(),
+        'benchmark': 'Public_AR_Current',
+        'format': 'json',
+    }
+    if args.include_geographies:
+        params['vintage'] = 'Current_Current'
+    url = f'https://geocoding.geo.census.gov/geocoder/{returntype}/onelineaddress?{urllib_parse.urlencode(params)}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    matches = []
+    for m in ((payload.get('result') or {}).get('addressMatches') or []):
+        coords = m.get('coordinates') or {}
+        entry = {
+            'matched_address': m.get('matchedAddress'),
+            'lat': coords.get('y'),
+            'lon': coords.get('x'),
+            'tiger_line_id': (m.get('tigerLine') or {}).get('tigerLineId'),
+            'side': (m.get('tigerLine') or {}).get('side'),
+        }
+        if args.include_geographies and isinstance(m.get('geographies'), dict):
+            geos = m['geographies']
+            counties = geos.get('Counties') or []
+            tracts = geos.get('Census Tracts') or []
+            entry['county'] = counties[0].get('NAME') if counties else None
+            entry['state_fips'] = counties[0].get('STATE') if counties else None
+            entry['tract'] = tracts[0].get('NAME') if tracts else None
+        matches.append(entry)
+    return {
+        'tool': 'us-census-geocode',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query_address': args.address,
+        'match_count': len(matches),
+        'matches': matches,
+        'historical_caution': (
+            'Modern Census TIGER street numbers reflect post-renumbering geometry. Always check historical street-renumbering '
+            'dates (e.g., Philadelphia 1858, Chicago 1909, NYC) and Newberry Atlas of Historical County Boundaries (https://digital.newberry.org/ahcb/) for pre-1920 addresses.'
+        ),
+    }
 
 
 if __name__ == '__main__':

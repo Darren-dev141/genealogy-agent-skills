@@ -1087,6 +1087,15 @@ def main() -> None:
     p_dt.add_argument('--regnal', default='', help='Regnal year to decode, e.g. "14 Eliz I", "12 Chas II", "22 Vict"')
     p_dt.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
 
+    # old-bailey (LIVE DHI Old Bailey Online 1674-1913)
+    p_ob = sub.add_parser(
+        'old-bailey',
+        help='LIVE query of Old Bailey Online (203k+ London/Middlesex trials 1674-1913, full text & scan URLs)',
+    )
+    p_ob.add_argument('--query', required=True, help='Surname, full name, parish, street, or offense (e.g., "Cuthbertson", "Stepney transportation")')
+    p_ob.add_argument('--limit', type=int, default=10, help='Maximum trial records to return (1-50, default 10)')
+    p_ob.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
+
     # route-uk
     p_rt = sub.add_parser('route-uk', help='Route UK, Wales, Scotland, Channel Islands & Isle of Man archival searches')
     p_rt.add_argument('--jurisdiction', default='uk', choices=['uk', 'england', 'wales', 'scotland', 'channel-islands', 'isle-of-man'], help='Target jurisdiction')
@@ -1111,6 +1120,8 @@ def main() -> None:
             data = cmd_gro_decode(args)
         elif args.command == 'uk-date-convert':
             data = cmd_uk_date_convert(args)
+        elif args.command == 'old-bailey':
+            data = cmd_old_bailey(args)
         elif args.command == 'route-uk':
             data = cmd_route_uk(args)
         else:
@@ -1119,6 +1130,41 @@ def main() -> None:
     except Exception as e:
         print(f'Error: {e}', file=sys.stderr)
         sys.exit(1)
+
+
+def cmd_old_bailey(args: argparse.Namespace) -> dict:
+    limit = max(1, min(int(args.limit), 50))
+    params = urllib_parse.urlencode({'text': args.query.strip(), 'size': str(limit)})
+    url = f'https://www.dhi.ac.uk/api/data/oldbailey_record?{params}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    hits_obj = payload.get('hits') or {}
+    total = hits_obj.get('total')
+    if isinstance(total, dict):
+        total = total.get('value', 0)
+    records = []
+    for item in (hits_obj.get('hits') or [])[:limit]:
+        src = item.get('_source') or {}
+        idkey = src.get('idkey', '')
+        text = re.sub(r'\s+', ' ', str(src.get('text') or '')).strip()
+        records.append({
+            'idkey': idkey,
+            'title': src.get('title'),
+            'record_url': f'https://www.oldbaileyonline.org/record/{idkey}' if idkey else '',
+            'scan_images': src.get('images') or [],
+            'excerpt': text[:800],
+        })
+    return {
+        'tool': 'old-bailey',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query': args.query,
+        'total_hits': total,
+        'returned': len(records),
+        'records': records,
+        'citation_note': 'Old Bailey Proceedings Online (1674-1913), Digital Humanities Institute, University of Sheffield. Inspect original scan_images for verbatim spelling and testimony.',
+    }
 
 
 if __name__ == '__main__':

@@ -152,3 +152,12 @@ uv run scripts/japanese_korean_cli.py route-lineage \
 5. **1940 *Sōshi-kaimei* (創氏改名) Trap:** Koreans in colonial Korea and Japan (*Zainichi*) adopted Japanese-style surnames (1940–1945) and often retained *tsūmei* aliases postwar — always cross-search both Japanese and Korean forms.
 6. **Japanese & Korean Era Transition Traps:** Transition years (`1912`, `1926`, `1989`, `2019`) span two Japanese eras (e.g., *Shōwa 1* is ONLY **Dec 25–31, 1926**; *Taishō 1* starts **July 30, 1912**); pre-1873 Japanese dates follow lunisolar calendars; and **1910–1945 Korean *Hojeok* records used Japanese Meiji/Taishō/Shōwa eras**, while 1948–1961 South Korean documents used **Dangi (`Gregorian + 2333`)**.
 7. **Living-Privacy & Adoption Ethics:** Respect Japanese municipal *Koseki* restrictions, Korean *Jejeok* privacy, and **NCRC mediated-consent rules** for adoptees and birth families; never expose private records of living individuals.
+
+## Live Japan Search 30M+ Cross-Archive API (`japan-search`)
+
+Queries Japan's official national cross-archive aggregator (**Japan Search**, `https://jpsearch.go.jp/api/item/search/jps-cross`, HTTP 200 zero-key), spanning **30+ million** items across the National Diet Library, National Archives of Japan, Okinawa Prefectural Archives, and municipal/university collections — complete with coordinates, contributors, and direct image URLs:
+```bash
+uv run scripts/japanese_korean_cli.py japan-search --query "沖縄 移民" --limit 10 --output /tmp/jps_okinawa.json
+uv run scripts/japanese_korean_cli.py japan-search --query "広島 名簿" --limit 10 --output /tmp/jps_hiroshima.json
+```
+*Tip:* Query in Kanji (prefecture, han, village, or `移民` / `名簿` / `系図` / `戸籍`) for highest recall; combine with `nara-wra-internment` for Nikkei families in Hawaii and the US Mainland.

@@ -2868,7 +2868,52 @@ def build_parser() -> argparse.ArgumentParser:
     p_cbw.add_argument('--list', action='store_true', help='List all supported state/jurisdiction boundary profiles')
     p_cbw.add_argument('--output', default=None, help='Optional output UTF-8 JSON file path')
 
+    # 6. pleiades-place (LIVE Pleiades Ancient/Historical Place JSON)
+    p_pl = sub.add_parser(
+        'pleiades-place',
+        help='LIVE lookup of a Pleiades ancient/historical place JSON record (ancient names, coordinates, attestations & periods)',
+    )
+    p_pl.add_argument('--id', required=True, help='Numeric Pleiades place ID (e.g., 687928 for Jerusalem, 423025 for Rome, 579885 for Athens)')
+    p_pl.add_argument('--output', default=None, help='Optional output UTF-8 JSON file path')
+
     return parser
+
+
+def cmd_pleiades_place(args: argparse.Namespace) -> dict:
+    pid = re.sub(r'\D+', '', str(args.id))
+    if not pid:
+        raise ValueError('Provide a numeric Pleiades place ID (e.g., 687928)')
+    url = f'https://pleiades.stoa.org/places/{pid}/json'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    names = [
+        {
+            'romanized': n.get('romanized'),
+            'attested': n.get('attested'),
+            'language': n.get('nameLanguage'),
+            'start': n.get('start'),
+            'end': n.get('end'),
+        }
+        for n in (payload.get('names') or [])[:30]
+    ]
+    return {
+        'tool': 'pleiades-place',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'pleiades_id': pid,
+        'title': payload.get('title'),
+        'description': payload.get('description'),
+        'repr_point': payload.get('reprPoint'),
+        'place_types': payload.get('placeTypes') or [],
+        'historical_names': names,
+        'uri': payload.get('uri') or f'https://pleiades.stoa.org/places/{pid}',
+        'companion_historical_gazetteers': [
+            'Newberry Atlas of Historical County Boundaries (US 1629-2000 polygons): https://digital.newberry.org/ahcb/',
+            'World Historical Gazetteer (Reconciliation API v0.2, free token): https://whgazetteer.org/',
+            'GeoNames Bulk Gazetteer Dump (12M+ places & 15M+ exonyms): https://download.geonames.org/export/dump/',
+        ],
+    }
 
 
 def main() -> None:
@@ -2885,6 +2930,8 @@ def main() -> None:
             data = cmd_border_shift_timeline(args)
         elif args.command == 'county-boundary-warning':
             data = cmd_county_boundary_warning(args)
+        elif args.command == 'pleiades-place':
+            data = cmd_pleiades_place(args)
         else:
             raise ValueError(f'Unknown command: {args.command}')
         write_output(data, args.output)

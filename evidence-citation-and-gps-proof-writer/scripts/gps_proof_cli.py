@@ -1734,7 +1734,184 @@ def build_parser() -> argparse.ArgumentParser:
     p_rl.add_argument('--date', default='', help='Optional ISO date YYYY-MM-DD (defaults to today UTC)')
     p_rl.add_argument('--output', default='', help='Optional output file path (.json or .md)')
 
+    # 5. hash-artifacts (SHA-256 Chain-of-Custody, Duplicate Detection & Fake-HTML-Saved-as-Image Firewall)
+    p_ha = sub.add_parser(
+        'hash-artifacts',
+        help='Compute SHA-256 checksums, detect duplicate saved frames (duplicate_of) & flag HTML error pages saved with .jpg/.pdf extensions',
+    )
+    p_ha.add_argument('--files', nargs='+', required=True, help='One or more local archival image/PDF/document paths')
+    p_ha.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
+
+    # 6. collision-risk (Namesake-Collision Probability & Fellegi-Sunter Log-Likelihood Linkage Scorer)
+    p_cr = sub.add_parser(
+        'collision-risk',
+        help='Score Fellegi-Sunter record-linkage odds & namesake-collision risk (optional US Census 2010 names.csv backing)',
+    )
+    p_cr.add_argument('--surname', required=True, help='Target surname being linked across two records')
+    p_cr.add_argument('--surname-count', type=int, default=None, help='Optional population frequency count (e.g., from US Census 2010 names.csv)')
+    p_cr.add_argument('--census-surnames-csv', default='', help='Optional local path to US Census 2010 Names_2010Census.csv (www2.census.gov/topics/genealogy/2010surnames/names.zip)')
+    p_cr.add_argument('--given-match', choices=['exact', 'variant', 'initial', 'mismatch'], default='exact')
+    p_cr.add_argument('--birth-year-delta', type=int, default=0, help='Absolute difference in stated birth years between records')
+    p_cr.add_argument('--place-match', choices=['parish-town', 'county', 'state-country', 'mismatch'], default='county')
+    p_cr.add_argument('--spouse-or-parent-match', choices=['both', 'one', 'none', 'mismatch'], default='none')
+    p_cr.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
+
     return parser
+
+
+def _detect_magic(head: bytes) -> str:
+    if head.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if head.startswith(b'GIF87a') or head.startswith(b'GIF89a'):
+        return 'image/gif'
+    if head.startswith(b'%PDF-'):
+        return 'application/pdf'
+    if head.startswith((b'II*\x00', b'MM\x00*')):
+        return 'image/tiff'
+    low = head.lstrip()[:128].lower()
+    if low.startswith((b'<!doctype html', b'<html', b'<?xml')):
+        return 'text/html_or_xml'
+    return 'unknown_or_text'
+
+
+def cmd_hash_artifacts(args: argparse.Namespace) -> dict[str, Any]:
+    import hashlib
+
+    seen_hashes: dict[str, str] = {}
+    items = []
+    warnings = []
+    for path in args.files:
+        if not os.path.isfile(path):
+            items.append({'file': path, 'exists': False, 'error': 'File not found'})
+            warnings.append(f'Missing file: {path}')
+            continue
+        h = hashlib.sha256()
+        size = 0
+        head = b''
+        with open(path, 'rb') as fh:
+            chunk = fh.read(65536)
+            head = chunk[:256]
+            while chunk:
+                h.update(chunk)
+                size += len(chunk)
+                chunk = fh.read(65536)
+        digest = h.hexdigest()
+        magic = _detect_magic(head)
+        ext = os.path.splitext(path)[1].lower()
+        dup_of = None
+        if size > 0 and digest in seen_hashes:
+            dup_of = seen_hashes[digest]
+            warnings.append(f'DUPLICATE BYTES: {path} is byte-identical to {dup_of} — verify frames before counting coverage!')
+        elif size > 0:
+            seen_hashes[digest] = path
+        if ext in {'.jpg', '.jpeg', '.png', '.gif', '.tif', '.tiff', '.pdf'} and magic == 'text/html_or_xml':
+            warnings.append(f'CORRUPT/LOGIN WALL SAVE: {path} has extension {ext} but bytes are HTML/XML (likely 403/login/bot page)!')
+        if size == 0:
+            warnings.append(f'EMPTY FILE (0 bytes): {path}')
+        items.append({
+            'file': path,
+            'exists': True,
+            'size_bytes': size,
+            'sha256': digest,
+            'detected_magic': magic,
+            'duplicate_of': dup_of,
+        })
+    return {
+        'tool': 'hash-artifacts',
+        'status': 'DETERMINISTIC_VERIFIED',
+        'file_count': len(items),
+        'warning_count': len(warnings),
+        'warnings': warnings,
+        'artifacts': items,
+        'epistemic_note': 'Matching SHA-256 proves byte identity (preventing duplicate-frame counting); it does not prove document authenticity or creator.',
+    }
+
+
+def cmd_collision_risk(args: argparse.Namespace) -> dict[str, Any]:
+    import csv
+    import math
+
+    surname_upper = args.surname.strip().upper()
+    freq = args.surname_count
+    freq_source = 'manual_arg' if freq is not None else 'heuristic_prior'
+    if freq is None and args.census_surnames_csv and os.path.isfile(args.census_surnames_csv):
+        with open(args.census_surnames_csv, encoding='utf-8', errors='replace', newline='') as fh:
+            for row in csv.DictReader(fh):
+                if (row.get('name') or '').strip().upper() == surname_upper:
+                    try:
+                        freq = int(row.get('count', '0'))
+                        freq_source = f'us_census_2010_csv ({args.census_surnames_csv})'
+                    except ValueError:
+                        pass
+                    break
+
+    # Built-in ultra-common surname guard if no CSV provided
+    ultra_common = {
+        'SMITH': 2442977, 'JOHNSON': 1932812, 'WILLIAMS': 1625252, 'BROWN': 1437026,
+        'JONES': 1425470, 'GARCIA': 1166120, 'MILLER': 1161437, 'DAVIS': 1116357,
+        'RODRIGUEZ': 1094924, 'MARTINEZ': 1060159, 'WILSON': 801882, 'ANDERSON': 784404,
+        'TAYLOR': 751209, 'THOMAS': 756142, 'MOORE': 724374, 'MARTIN': 702625,
+        'MULLER': 600000, 'MEYER': 450000, 'COHEN': 280000, 'LEVY': 190000, 'ROSSI': 400000,
+    }
+    if freq is None and surname_upper in ultra_common:
+        freq = ultra_common[surname_upper]
+        freq_source = 'builtin_high_frequency_guard'
+
+    # Fellegi-Sunter log2 likelihood-ratio weights (m/u ratios calibrated for genealogical record linkage)
+    if freq is not None and freq > 0:
+        u_surname = min(0.05, max(1e-6, freq / 294_000_000.0))
+        w_surname = math.log2(0.95 / u_surname)
+    else:
+        w_surname = 8.5  # moderate uncommon prior (~1 in 400)
+
+    given_w = {'exact': 5.0, 'variant': 3.2, 'initial': 1.2, 'mismatch': -6.0}[args.given_match]
+    dy = abs(int(args.birth_year_delta))
+    year_w = 4.2 if dy == 0 else (3.0 if dy <= 1 else (1.5 if dy <= 3 else (-1.5 if dy <= 6 else -5.5)))
+    place_w = {'parish-town': 6.5, 'county': 3.8, 'state-country': 1.0, 'mismatch': -3.5}[args.place_match]
+    kin_w = {'both': 8.5, 'one': 4.8, 'none': 0.0, 'mismatch': -7.0}[args.spouse_or_parent_match]
+
+    total_log2_lr = round(w_surname + given_w + year_w + place_w + kin_w, 2)
+    collision_tier = (
+        'EXTREME_COLLISION_RISK' if (freq or 0) >= 250_000
+        else ('HIGH_COLLISION_RISK' if (freq or 0) >= 50_000 else 'MODERATE_OR_LOW_COLLISION_RISK')
+    )
+    if total_log2_lr >= 22 and args.spouse_or_parent_match != 'mismatch':
+        verdict = 'STRONG_CANDIDATE_LINK (ready for GPS corroboration across independent record classes)'
+    elif total_log2_lr >= 14:
+        verdict = 'PLAUSIBLE_LEAD (do NOT merge without spouse/parent/FAN-club confirmation)'
+    else:
+        verdict = 'INSUFFICIENT_OR_CONFLICTING (high namesake-conflation danger — keep separate!)'
+
+    return {
+        'tool': 'collision-risk',
+        'status': 'DETERMINISTIC_COMPUTED',
+        'method': 'Fellegi-Sunter log2 likelihood-ratio record linkage + namesake-collision guard',
+        'inputs': {
+            'surname': surname_upper,
+            'surname_frequency': freq,
+            'frequency_source': freq_source,
+            'given_match': args.given_match,
+            'birth_year_delta': dy,
+            'place_match': args.place_match,
+            'spouse_or_parent_match': args.spouse_or_parent_match,
+        },
+        'component_log2_weights': {
+            'surname_rarity': round(w_surname, 2),
+            'given_name': given_w,
+            'birth_year': year_w,
+            'place_granularity': place_w,
+            'spouse_or_parent_anchor': kin_w,
+        },
+        'total_log2_likelihood_ratio': total_log2_lr,
+        'namesake_collision_tier': collision_tier,
+        'verdict': verdict,
+        'bulk_reference_datasets': [
+            'US Census 2010 Surnames (162,253 surnames, Public Domain): https://www2.census.gov/topics/genealogy/2010surnames/names.zip',
+            'Splink (Open-Source Fellegi-Sunter EM Record Linkage): https://github.com/moj-analytical-services/splink',
+        ],
+    }
 
 
 def main() -> None:
@@ -1749,6 +1926,10 @@ def main() -> None:
             data = cmd_gedcom_inspect(args)
         elif args.command == 'research-log':
             data = cmd_research_log(args)
+        elif args.command == 'hash-artifacts':
+            data = cmd_hash_artifacts(args)
+        elif args.command == 'collision-risk':
+            data = cmd_collision_risk(args)
         else:
             sys.exit(1)
         emit_output(data, args.output)

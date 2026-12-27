@@ -1830,7 +1830,51 @@ def build_parser() -> argparse.ArgumentParser:
     p_route.add_argument('--year', type=int, default=None, help='Optional event year for calendar/colonial/war/deportation alerts')
     p_route.add_argument('--output', default=None, help='Optional output UTF-8 JSON file path')
 
+    # 7. japan-search (LIVE Japan Search 30M+ Cross-Archive API)
+    p_jps = sub.add_parser(
+        'japan-search',
+        help='LIVE query of Japan Search Cross-Archive API (30M+ National Diet Library, National Archives, Okinawan & prefectural items)',
+    )
+    p_jps.add_argument('--query', required=True, help='Keyword in Japanese Kanji/Kana or Romaji (e.g., "沖縄 戸籍", "広島 移民", "Shimabukuro")')
+    p_jps.add_argument('--limit', type=int, default=10, help='Maximum items to return (1-50, default 10)')
+    p_jps.add_argument('--output', default=None, help='Optional output UTF-8 JSON file path')
+
     return parser
+
+
+def cmd_japan_search(args: argparse.Namespace) -> dict[str, Any]:
+    limit = max(1, min(int(args.limit), 50))
+    params = urllib_parse.urlencode({'keyword': args.query.strip(), 'size': str(limit)})
+    url = f'https://jpsearch.go.jp/api/item/search/jps-cross?{params}'
+    req = urllib_request.Request(url, headers={'User-Agent': 'GenealogyAgentSkills/1.0'})
+    with urllib_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode('utf-8', errors='replace'))
+    items = []
+    for entry in payload.get('list') or []:
+        c = entry.get('common') or {}
+        iid = entry.get('id', '')
+        items.append({
+            'id': iid,
+            'title': c.get('title'),
+            'contributor': c.get('contributor') or [],
+            'temporal': c.get('temporal') or [],
+            'spatial': c.get('spatial') or [],
+            'coordinates': c.get('coordinates'),
+            'category': c.get('category') or [],
+            'rights': c.get('contentsRightsType'),
+            'item_url': c.get('linkUrl') or (f'https://jpsearch.go.jp/item/{iid}' if iid else ''),
+            'image_urls': c.get('contentsUrl') or [],
+        })
+    return {
+        'tool': 'japan-search',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'query': args.query,
+        'total_hits': payload.get('hit', len(items)),
+        'returned': len(items),
+        'items': items,
+        'tip': 'Query in Kanji (prefecture, han, village, clan, or 移民/名簿/系図) for highest recall across NDL, National Archives of Japan & Okinawan repositories.',
+    }
 
 
 def main() -> None:
@@ -1849,6 +1893,8 @@ def main() -> None:
             data = cmd_analyze_jp_okinawan_kr_name(args)
         elif args.command == 'route-lineage':
             data = cmd_route_lineage(args)
+        elif args.command == 'japan-search':
+            data = cmd_japan_search(args)
         else:
             sys.exit(1)
         write_output(data, args.output)
