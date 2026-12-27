@@ -815,9 +815,92 @@ def cmd_route_francophone(args: argparse.Namespace) -> dict:
 
 
 # =============================================================================
+# Subcommand 5: LIVE IdRef / ABES French Authority Records (idref-authorities)
+# Bridges directly to BnF ARK (catalogue.bnf.fr) and VIAF authority IDs!
+# =============================================================================
+IDREF_SOLR_URL = 'https://www.idref.fr/Sru/Solr'
+
+
+def _clean_solr_term(text: str) -> str:
+    return re.sub(r'["\\()\[\]{}:^~*?]+', ' ', text).strip()
+
+
+def cmd_idref_authorities(args: argparse.Namespace) -> dict:
+    clauses = []
+    if args.surname:
+        clean_sn = _clean_solr_term(args.surname)
+        if clean_sn:
+            clauses.append(f'nom_t:"{clean_sn}"')
+    if args.first_name:
+        clean_fn = _clean_solr_term(args.first_name)
+        if clean_fn:
+            clauses.append(f'prenom_t:"{clean_fn}"')
+    if args.query:
+        clean_q = _clean_solr_term(args.query)
+        if clean_q:
+            clauses.append(f'all:"{clean_q}"')
+    if not clauses:
+        raise ValueError('Provide at least --surname or --query for idref-authorities.')
+    if not args.all_types:
+        clauses.append('recordtype_z:a')
+
+    solr_q = ' AND '.join(clauses)
+    limit = min(max(1, int(args.limit)), 50)
+    params = urllib_parse.urlencode({
+        'q': solr_q,
+        'wt': 'json',
+        'rows': str(limit),
+    })
+    url = f'{IDREF_SOLR_URL}?{params}'
+    payload = rate_limited_request_json(url, method='GET')
+    resp = (payload.get('response') or {}) if isinstance(payload, dict) else {}
+    docs = resp.get('docs') or []
+
+    records = []
+    for d in docs:
+        ppn = d.get('ppn_z') or ''
+        ext_ids = d.get('idsext_s') or []
+        if isinstance(ext_ids, str):
+            ext_ids = [ext_ids]
+        bnf_urls = [u for u in ext_ids if 'bnf.fr' in str(u).lower()]
+        viaf_urls = [u for u in ext_ids if 'viaf.org' in str(u).lower()]
+        other_ids = [u for u in ext_ids if u not in bnf_urls and u not in viaf_urls][:8]
+        records.append({
+            'ppn': ppn or None,
+            'idref_url': f'https://www.idref.fr/{ppn}' if ppn else None,
+            'display_label': d.get('affcourt_z'),
+            'record_type': d.get('recordtype_z'),
+            'surnames': d.get('nom_s') or [],
+            'first_names': d.get('prenom_s') or [],
+            'country_codes': d.get('pays_s') or [],
+            'bnf_ark_urls': bnf_urls,
+            'viaf_urls': viaf_urls,
+            'other_external_ids': other_ids,
+        })
+
+    return {
+        'tool': 'idref-authorities',
+        'status': 'LIVE_API_VERIFIED',
+        'api_endpoint': url,
+        'solr_query': solr_q,
+        'total_hits': resp.get('numFound', len(records)),
+        'returned_count': len(records),
+        'records': records,
+        'research_tips': [
+            'IdRef (ABES, French national academic/library authority file) frequently carries exact life dates, professions, and direct BnF ARK / VIAF cross-links for 17th-20th c. French notables, physicians, clergy, officers, printers, and authors.',
+            'Always treat authority life dates as a secondary lead (B-/B) until corroborated against primary Etat Civil / parish registers.',
+            'Additional French archival pivots (browser/manual portals): Leonore (Legion d\'honneur dossiers), Memoire des Hommes (WWI/WWII), Archives de Paris (indexed 1926-1936 censuses), Tables des Successions et Absences (Serie 3 Q), Hypotheques, and municipal Convois funebres.',
+        ],
+    }
+
+
+# =============================================================================
 # Output Writer & Argument Parser
 # =============================================================================
 def write_output(data: dict, output_path: str) -> None:
+    if not output_path:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return
     parent = os.path.dirname(os.path.abspath(output_path))
     if parent:
         os.makedirs(parent, exist_ok=True)
@@ -889,6 +972,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_rt.add_argument('--year', type=int, default=None, help='Optional event year for timeline layer routing')
     p_rt.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
 
+    # 5. idref-authorities (LIVE HTTP 200 ABES IdRef Solr JSON API)
+    p_idref = sub.add_parser(
+        'idref-authorities',
+        help='Query live French IdRef/ABES Authority Solr JSON API (returns PPN, dates, BnF ARK & VIAF links)',
+    )
+    p_idref.add_argument('--surname', default='', help='Person surname (nom_t), e.g. Pasteur, Hugo, Curie')
+    p_idref.add_argument('--first-name', default='', help='Optional given name (prenom_t), e.g. Louis')
+    p_idref.add_argument('--query', default='', help='Optional free-text query across all fields')
+    p_idref.add_argument('--all-types', action='store_true', help='Include non-person authorities (places, corporate bodies)')
+    p_idref.add_argument('--limit', type=int, default=10, help='Max results (1-50, default 10)')
+    p_idref.add_argument('--output', default='', help='Optional UTF-8 JSON file path (defaults to stdout)')
+
     return parser
 
 
@@ -904,6 +999,8 @@ def main() -> None:
             data = cmd_republican_date(args)
         elif args.command == 'route-francophone':
             data = cmd_route_francophone(args)
+        elif args.command == 'idref-authorities':
+            data = cmd_idref_authorities(args)
         else:
             sys.exit(1)
         write_output(data, args.output)

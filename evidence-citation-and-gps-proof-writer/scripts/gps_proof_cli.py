@@ -1756,7 +1756,213 @@ def build_parser() -> argparse.ArgumentParser:
     p_cr.add_argument('--spouse-or-parent-match', choices=['both', 'one', 'none', 'mismatch'], default='none')
     p_cr.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
 
+    # 7. gedcom-bottlenecks (Load-Bearing Unsourced/Weak Link Finder on GEDCOM 5.5.1/7.0)
+    p_gb = sub.add_parser(
+        'gedcom-bottlenecks',
+        help='Rank load-bearing parent->child links in a GEDCOM by upstream dependent ancestor count & missing SOUR citations',
+    )
+    p_gb.add_argument('--file', default='', help='Path to GEDCOM (.ged) file')
+    p_gb.add_argument('--demo', action='store_true', help='Run built-in synthetic demo GEDCOM')
+    p_gb.add_argument('--root', default='', help='Root INDI xref (e.g. @I1@); defaults to first INDI with parents')
+    p_gb.add_argument('--limit', type=int, default=30, help='Max bottlenecks to return (default 30)')
+    p_gb.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
+
+    # 8. verify-gedcom-privacy (Hard Post-Export GEDCOM Living-Masking Verifier)
+    p_vp = sub.add_parser(
+        'verify-gedcom-privacy',
+        help='Verify a masked/public GEDCOM leaks zero living names, zero tags on Living/Private records & zero unmasked recent births (exits 1 on leak)',
+    )
+    p_vp.add_argument('--file', required=True, help='Path to exported GEDCOM (.ged) file')
+    p_vp.add_argument('--living-names', nargs='*', default=[], help='Optional explicit list of living full names that must NOT appear in the GEDCOM')
+    p_vp.add_argument('--current-year', type=int, default=2026, help='Reference year for 110-year unmasked living rule (default 2026)')
+    p_vp.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
+
     return parser
+
+
+def _parse_simple_gedcom(raw_text: str) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    indis: dict[str, dict[str, Any]] = {}
+    fams: dict[str, dict[str, Any]] = {}
+    cur_kind = None
+    cur_id = None
+    cur_sub = None
+    for line in raw_text.splitlines():
+        m = re.match(r'^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([A-Z0-9_]+)(?:\s+(.*))?$', line)
+        if not m:
+            continue
+        lvl, xref, tag, val = int(m.group(1)), m.group(2), m.group(3), (m.group(4) or '').strip()
+        if lvl == 0:
+            cur_sub = None
+            if tag == 'INDI' and xref:
+                cur_kind, cur_id = 'INDI', xref
+                indis[xref] = {'id': xref, 'name': '', 'birth_year': None, 'death_year': None, 'has_deat': False, 'sources': 0, 'raw_tags': []}
+            elif tag == 'FAM' and xref:
+                cur_kind, cur_id = 'FAM', xref
+                fams[xref] = {'id': xref, 'parents': [], 'children': [], 'sources': 0}
+            else:
+                cur_kind, cur_id = None, None
+        elif cur_kind == 'INDI' and cur_id:
+            rec = indis[cur_id]
+            rec['raw_tags'].append((lvl, tag, val))
+            if lvl == 1:
+                cur_sub = tag
+                if tag == 'NAME' and not rec['name']:
+                    rec['name'] = val.replace('/', '').strip()
+                elif tag == 'DEAT':
+                    rec['has_deat'] = True
+                elif tag == 'SOUR':
+                    rec['sources'] += 1
+            elif lvl == 2 and tag == 'DATE':
+                ym = re.search(r'\b(1\d{3}|20\d{2})\b', val)
+                if ym:
+                    if cur_sub in ('BIRT', 'CHR', 'BAPM') and rec['birth_year'] is None:
+                        rec['birth_year'] = int(ym.group(1))
+                    elif cur_sub in ('DEAT', 'BURI') and rec['death_year'] is None:
+                        rec['death_year'] = int(ym.group(1))
+            elif tag == 'SOUR':
+                rec['sources'] += 1
+        elif cur_kind == 'FAM' and cur_id:
+            fam = fams[cur_id]
+            if lvl == 1 and tag in ('HUSB', 'WIFE') and val:
+                fam['parents'].append(val)
+            elif lvl == 1 and tag == 'CHIL' and val:
+                fam['children'].append(val)
+            elif tag == 'SOUR':
+                fam['sources'] += 1
+    return indis, fams
+
+
+def cmd_gedcom_bottlenecks(args: argparse.Namespace) -> dict[str, Any]:
+    if not args.demo and not args.file:
+        raise ValueError('Specify either --file <path.ged> or --demo')
+    raw_text = DEMO_GEDCOM if args.demo else open(args.file, encoding='utf-8-sig', errors='replace').read()
+    indis, fams = _parse_simple_gedcom(raw_text)
+
+    parents_of: dict[str, list[tuple[str, int]]] = {}
+    for fam in fams.values():
+        for ch in fam['children']:
+            for par in fam['parents']:
+                parents_of.setdefault(ch, []).append((par, fam['sources']))
+
+    root = args.root.strip()
+    if not root:
+        # Pick the first INDI that actually has parents recorded
+        root = next((iid for iid in indis if parents_of.get(iid)), next(iter(indis), ''))
+    if root not in indis:
+        raise ValueError(f'Root individual {root!r} not found in GEDCOM')
+
+    # Compute upstream unique ancestor set per person (cycle-safe)
+    anc_memo: dict[str, set[str]] = {}
+
+    def upstream_set(pid: str, visiting: set[str]) -> set[str]:
+        if pid in anc_memo:
+            return anc_memo[pid]
+        if pid in visiting:
+            return set()
+        vis = visiting | {pid}
+        res = {pid}
+        for par, _ in parents_of.get(pid, []):
+            res |= upstream_set(par, vis)
+        anc_memo[pid] = res
+        return res
+
+    # BFS from root to get minimum generation distance and audit each load-bearing parent->child link
+    seen_gen: dict[str, int] = {root: 1}
+    q = deque([root])
+    bottlenecks = []
+    visited_edges: set[tuple[str, str]] = set()
+    while q:
+        child = q.popleft()
+        g = seen_gen[child]
+        for par, fam_sour in parents_of.get(child, []):
+            if par not in seen_gen:
+                seen_gen[par] = g + 1
+                q.append(par)
+            if (par, child) in visited_edges:
+                continue
+            visited_edges.add((par, child))
+            deps = upstream_set(par, set())
+            par_rec = indis.get(par, {'name': par, 'sources': 0})
+            child_rec = indis.get(child, {'name': child, 'sources': 0})
+            total_link_sources = fam_sour + par_rec.get('sources', 0)
+            if total_link_sources == 0:
+                bottlenecks.append({
+                    'generation': g + 1,
+                    'parent_id': par,
+                    'parent_name': par_rec.get('name', par),
+                    'child_id': child,
+                    'child_name': child_rec.get('name', child),
+                    'dependent_ancestors_count': len(deps),
+                    'fam_source_citations': fam_sour,
+                    'parent_source_citations': par_rec.get('sources', 0),
+                    'priority_reason': (
+                        f"Gen {g + 1} link ({par_rec.get('name', par)} -> {child_rec.get('name', child)}) "
+                        f"supports {len(deps)} upstream ancestor(s) with ZERO GEDCOM SOUR citations!"
+                    ),
+                })
+
+    bottlenecks.sort(key=lambda x: (x['generation'], -x['dependent_ancestors_count'], x['parent_id']))
+    return {
+        'tool': 'gedcom-bottlenecks',
+        'status': 'DETERMINISTIC_VERIFIED',
+        'root_id': root,
+        'root_name': indis[root]['name'],
+        'total_individuals': len(indis),
+        'total_ancestors_of_root': len(upstream_set(root, set())) - 1,
+        'unsourced_bottleneck_count': len(bottlenecks),
+        'bottlenecks': bottlenecks[:max(1, args.limit)],
+    }
+
+
+def cmd_verify_gedcom_privacy(args: argparse.Namespace) -> dict[str, Any]:
+    raw_text = open(args.file, encoding='utf-8-sig', errors='replace').read()
+    indis, _ = _parse_simple_gedcom(raw_text)
+    leaks = []
+    cutoff = int(args.current_year) - 110
+
+    # 1. Explicit living names must not appear anywhere in raw GEDCOM
+    low_ged = raw_text.lower()
+    for nm in args.living_names or []:
+        clean = nm.strip()
+        if len(clean) >= 3 and clean.lower() in low_ged:
+            leaks.append({'kind': 'explicit_living_name_leak', 'name': clean})
+
+    # 2. Check masked Living/Private records for leaked vital/contact/relation tags & unmasked recent births
+    masked_count = 0
+    for iid, rec in indis.items():
+        nm = rec['name']
+        is_masked = bool(re.search(r'(living\s+private|vivant\s+priv)', nm, re.I))
+        if is_masked:
+            masked_count += 1
+            bad = [
+                f'{lvl} {tag} {val}'.strip()
+                for lvl, tag, val in rec['raw_tags']
+                if tag in {'BIRT', 'DEAT', 'DATE', 'PLAC', 'RESI', 'EMAIL', 'PHON', 'ADDR', 'SSN', 'SEX'}
+            ]
+            if bad:
+                leaks.append({'kind': 'masked_record_tag_leak', 'id': iid, 'tags': bad[:10]})
+        else:
+            by = rec['birth_year']
+            if not rec['has_deat'] and rec['death_year'] is None and by is not None and by >= cutoff:
+                leaks.append({
+                    'kind': 'unmasked_probable_living_person',
+                    'id': iid,
+                    'name': nm,
+                    'birth_year': by,
+                    'reason': f'Born {by} (>= {cutoff} cutoff) with no DEAT tag.',
+                })
+
+    passed = len(leaks) == 0
+    return {
+        'tool': 'verify-gedcom-privacy',
+        'file': args.file,
+        'total_individuals': len(indis),
+        'masked_records_found': masked_count,
+        'leak_count': len(leaks),
+        'status': 'PASS_ZERO_LEAKS' if passed else 'FAIL_PRIVACY_LEAK_DETECTED',
+        'leaks': leaks,
+        '_exit_code': 0 if passed else 1,
+    }
 
 
 def _detect_magic(head: bytes) -> str:
@@ -1930,9 +2136,16 @@ def main() -> None:
             data = cmd_hash_artifacts(args)
         elif args.command == 'collision-risk':
             data = cmd_collision_risk(args)
+        elif args.command == 'gedcom-bottlenecks':
+            data = cmd_gedcom_bottlenecks(args)
+        elif args.command == 'verify-gedcom-privacy':
+            data = cmd_verify_gedcom_privacy(args)
         else:
             sys.exit(1)
+        exit_code = int(data.pop('_exit_code', 0)) if isinstance(data, dict) else 0
         emit_output(data, args.output)
+        if exit_code != 0:
+            sys.exit(exit_code)
     except Exception as exc:
         print(f'Error: {exc}', file=sys.stderr)
         sys.exit(1)

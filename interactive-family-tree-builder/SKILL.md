@@ -22,12 +22,12 @@ Researching records is only half of genealogy — the other half is **verifying 
 
 This skill bundles a stdlib-only Python CLI (`scripts/family_tree_cli.py`) plus battle-tested workflows for:
 1. **FamilySearch Tactical Searching & Positive-Control Zero Verification** (without violating FamilySearch ToS or falling for silent search errors)
-2. **Automated Biological, Chronological, Provenance & Living-Privacy Auditing (`audit`)**
+2. **Automated Biological, Chronological, Provenance & Living-Privacy Auditing (`audit`)** plus **Load-Bearing Bottleneck Link Prioritization (`audit-bottlenecks`)** — ranking unproven low-generation parent links by how many upstream ancestors collapse if that single link fails!
 3. **Single-File Interactive HTML Ahnentafel Tree Generation (`build-html`)** with distinct **surname color-coding**, **per-fact proof badges**, **dashed `?` unproven links**, **clickable detail panel**, **Main Findings & Next Documents queues**, **built-in GEDCOM export**, and a **separate family-edits overlay**
 4. **Animated Spatio-Temporal Diaspora & Migration Atlas Generation (`build-migration-map`)** — offline-capable, living-redacted interactive world map with timeline scrubber, spatial proximity ring clustering, rolling "Places Added" ticker, **epistemic uncertainty glyphs** (`city` vs dashed `region` vs `✦` low-certainty vs dotted `estimated_border`), **event-typed directed arcs** (`migration`, `refuge`, `persecution`, `war`, `community`, `sovereignty_shift`), and a **Surname Color Continuity** switcher!
-5. **Privacy-Safe GEDCOM 5.5.1 Export (`export-gedcom`)**
+5. **Privacy-Safe GEDCOM 5.5.1 Export (`export-gedcom`) & Hard Post-Export Privacy Gate (`verify-privacy`)** — exits non-zero (`1`) if any exported `.ged` or `.html` leaks living dates, places, names (with `--strict-hide-names`), vital tags on `Living /Private/` records, or raw SSN/email/phone strings.
 
-*(Methodological workflow incorporates best practices inspired by the MIT-licensed `family-tree-builder` skill in `davila7/claude-code-templates` and visual spatio-temporal uncertainty storytelling principles popularized by Simpler Story Lab, extended with GPS `A/B/C/D` grading, deterministic surname color-coding, and an executable stdlib audit/build/migration-atlas/GEDCOM toolchain.)*
+*(Methodological workflow incorporates best practices inspired by the MIT-licensed `family-tree-builder` skill in `davila7/claude-code-templates`, load-bearing bottleneck auditing and hard post-export privacy-mask verification inspired by `datamoc/genesearch` (MIT) and `@nachoiacovino/paper-trail`, and visual spatio-temporal uncertainty storytelling principles popularized by Simpler Story Lab, extended with GPS `A/B/C/D` grading, deterministic surname color-coding, and an executable stdlib toolchain.)*
 
 ## Dependencies
 - `uv` (to run `scripts/family_tree_cli.py`, 100% stdlib Python 3.10+)
@@ -42,18 +42,25 @@ uv run scripts/family_tree_cli.py ahnentafel --number 13 --output /tmp/ahn13.jso
 uv run scripts/family_tree_cli.py audit \
   --input /path/to/tree.json --output /tmp/tree_audit.json
 
-# 3. Build a single-file, privacy-redacted, surname-colored interactive HTML family tree
+# 3. Rank load-bearing unproven parent->child links by upstream dependent ancestor count
+uv run scripts/family_tree_cli.py audit-bottlenecks \
+  --input /path/to/tree.json --output /tmp/tree_bottlenecks.json
+
+# 4. Build a single-file, privacy-redacted, surname-colored interactive HTML family tree
 uv run scripts/family_tree_cli.py build-html \
   --input /path/to/tree.json --title "Ancestral Tree" --output /tmp/family_tree.html
 
-# 4. Build an animated, uncertainty-encoded spatio-temporal migration & diaspora map (from tree.json or demo)
+# 5. Build an animated, uncertainty-encoded spatio-temporal migration & diaspora map (from tree.json or demo)
 uv run scripts/family_tree_cli.py build-migration-map --demo --output /tmp/migration_atlas_demo.html
 uv run scripts/family_tree_cli.py build-migration-map \
   --input /path/to/tree.json --title "Family Migration Atlas" --output /tmp/migration_atlas.html
 
-# 5. Export a strictly living-redacted GEDCOM 5.5.1 file for Gramps, RootsMagic, Ancestry, or FamilySearch
+# 6. Export a strictly living-redacted GEDCOM 5.5.1 file & run the hard post-export privacy gate (exits 1 on leak!)
 uv run scripts/family_tree_cli.py export-gedcom \
   --input /path/to/tree.json --output /tmp/family_tree.ged
+uv run scripts/family_tree_cli.py verify-privacy \
+  --exported /tmp/family_tree.ged --source-tree /path/to/tree.json --strict-hide-names \
+  --output /tmp/privacy_check.json
 ```
 
 ---

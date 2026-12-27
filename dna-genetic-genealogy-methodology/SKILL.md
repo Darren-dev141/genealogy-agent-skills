@@ -51,6 +51,10 @@ uv run scripts/genetic_genealogy_cli.py ancient-dna-search --query "Scotland" --
 
 # 6. WATO, Mirror Tree, Y-DNA/mtDNA & Firewall plan for adoptees, NPEs, and brick walls
 uv run scripts/genetic_genealogy_cli.py wato-plan --scenario adoptee --endogamy --output /tmp/wato_adoptee.json
+
+# 7. Exact Malecot/Wright Inbreeding (F), Kinship (phi), Per-Generation Implexe & Catholic Dispensation Predictor
+uv run scripts/genetic_genealogy_cli.py pedigree-inbreeding --demo --output /tmp/inbreeding_demo.json
+uv run scripts/genetic_genealogy_cli.py pedigree-inbreeding --file /path/to/tree.ged --target @I1@ --max-gen 10
 ```
 
 ## External Tools & Open APIs (`LIVE_API_VERIFIED` & `DOCUMENTED`)
@@ -106,11 +110,13 @@ For adoptees, donor-conceived individuals, unknown parents/grandparents, and NPE
 3. Test competing placements in **DNA Painter WATO** using independent matches (`>=20 cM` ideally; avoid double-counting siblings/parent-child pairs as independent probabilities).
 4. Remember: **WATO is a Bayesian heuristic, not proof.** Confirm with vital records, censuses, city directories, newspapers, and probate.
 
-## 6. Pedigree Collapse vs. Endogamy
+## 6. Pedigree Collapse, Exact Inbreeding ($F$) & Endogamy (`pedigree-inbreeding`)
 | Concept | Mechanism | Genealogical DNA Signature | Analytical Mitigation |
 |---|---|---|---|
-| **Pedigree Collapse** | Isolated cousin marriage(s) within an otherwise outbred family tree (e.g., two 1st cousins marry). | Inflates cM **only** for descendants sharing those specific collapsed lines; rest of match list clusters normally. | Account for multiple genealogical paths between tester and match before converting cM to generation distance. |
+| **Pedigree Collapse (*Implexe*)** | Isolated cousin marriage(s) within an otherwise outbred family tree (e.g., two 1st cousins marry: $F = 1/16 = 6.25\%$). | Inflates cM **only** for descendants sharing those specific collapsed lines and produces ~`F × 3,400 cM` of autosomal **Runs of Homozygosity (ROH)** in the child. | Run `pedigree-inbreeding` on your GEDCOM to compute exact Malécot/Wright $F$, kinship $\phi$, Wright relationship $r$, and per-generation *Implexe* (`(occupied - unique) / occupied`) before converting cM to generation distance. |
 | **Endogamy** | Centuries of marriage within a bounded community (e.g., Ashkenazi Jewish, Acadian, Puerto Rican, Appalachian, small islands). | Inflates total cM **across the entire match list** via dozens of tiny `5–12 cM` IBD segments; creates Leeds "hairballs" (`>40%` bridging `>2` clusters) and breaks WATO odds. | Raise Leeds floor to `100–150+ cM`, filter by **longest segment (`>=15–20 cM`)**, phase with a parent kit / SideView, and triangulate long segments on a chromosome browser. |
+
+**Documentary Bonus — Catholic Consanguinity Dispensations:** Whenever `pedigree-inbreeding` detects parents related within the **4th Catholic canonical degree** (3rd cousins or closer; pre-1917 Canon Law prohibited through 4th canonical degree, post-1917 through 3rd), it emits an automatic **Dispensation Alert** directing you to diocesan *Dispensa de Consanguinidad* / *Dispense de consanguinité* / *Processetti* files — which routinely preserve 3-to-4-generation ancestor diagrams proving parents and grandparents even when local parish books burned!
 
 ## 7. Mandatory Firewalls (Privacy, Trauma-Informed NPE & Anti-Myth)
 - **Living-Match Privacy & Zero-Doxxing Firewall:** Never publish living matches' real names, usernames, kit IDs, or private tree details in public trees, forums, or shared reports.

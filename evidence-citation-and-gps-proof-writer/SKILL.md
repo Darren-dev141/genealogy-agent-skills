@@ -175,6 +175,33 @@ Automatically computes SHA-256 checksums, flags byte-identical duplicate frames 
 ### Fellegi-Sunter Record-Linkage & Namesake-Collision Risk (`collision-risk`)
 Before merging two records into one ancestor, score the **Fellegi-Sunter log2 likelihood ratio** and check **namesake-collision risk** (backed by built-in high-frequency surname guards or an optional local copy of the public-domain **US Census 2010 Surnames** dataset `https://www2.census.gov/topics/genealogy/2010surnames/names.zip`, 162,253 surnames):
 ```bash
-uv run scripts/gps_proof_cli.py collision-risk   --surname "Smith" --given-match exact --birth-year-delta 2 --place-match county --spouse-or-parent-match none   --output /tmp/link_score.json
+uv run scripts/gps_proof_cli.py collision-risk \
+  --surname "Smith" --given-match exact --birth-year-delta 2 --place-match county --spouse-or-parent-match none \
+  --output /tmp/link_score.json
 ```
 For large-scale batch linkage across thousands of census/vital rows, pair with open-source **Splink** (`https://github.com/moj-analytical-services/splink`, Fellegi-Sunter EM linkage).
+
+---
+
+## 9. Load-Bearing Bottlenecks (`gedcom-bottlenecks`), Hard GEDCOM Privacy Gate (`verify-gedcom-privacy`) & Anti-Hallucination Discipline
+
+### 1. Load-Bearing Bottleneck Link Auditing (`gedcom-bottlenecks`)
+Before spending hours chasing Generation 8–10 ancestors, identify **low-generation unsourced parent→child links** whose failure would collapse an entire upstream subtree:
+```bash
+uv run scripts/gps_proof_cli.py gedcom-bottlenecks --demo
+uv run scripts/gps_proof_cli.py gedcom-bottlenecks --file /path/to/tree.ged --root @I1@ --limit 25
+```
+Ranks unsourced parent→child edges by `(generation ascending, dependent_ancestors_count descending)` so researchers verify load-bearing Gen 2–4 links first.
+
+### 2. Hard Post-Export GEDCOM Privacy Gate (`verify-gedcom-privacy`)
+Before publishing or emailing any masked GEDCOM, run the automated leak verifier (returns **exit code `1`** if any leak is detected):
+```bash
+uv run scripts/gps_proof_cli.py verify-gedcom-privacy \
+  --file /path/to/public_masked.ged --living-names "Jane Secret" "Alex Example"
+```
+Checks (a) explicit living names anywhere in raw file text, (b) forbidden vital/contact tags (`BIRT`, `DEAT`, `DATE`, `PLAC`, `RESI`, `EMAIL`, `PHON`, `ADDR`, `SSN`, `SEX`) lingering inside `Living /Private/` or `Vivant /Privé/` blocks, and (c) unmasked individuals born `>= current_year - 110` with no `DEAT` tag.
+
+### 3. Two Non-Negotiable Anti-Hallucination Epistemic Rules
+1. **`B-` Unread-Snippet Ceiling:** A search-engine result snippet, Google/archive preview blurb, or index summary whose underlying document/page was **NOT actually opened and read** is strictly capped at **`B-` (unread lead / `C · Possible`)**. NEVER promote an unread snippet to `A` or `B · Probable`, and NEVER cite an unopened URL as if it were examined.
+2. **"Copy, Never Reconstruct" Rule:** When writing names, dates, parishes, arrondissements, or act numbers into a proof argument or tree JSON, **re-read the exact primary-source line at write time** rather than reconstructing from memory or historical plausibility. Plausible context (e.g., substituting a family's known home city when a primary authority note explicitly records *"Paris 8e"*) is one of the sneakiest AI hallucination bugs in genealogy.
+

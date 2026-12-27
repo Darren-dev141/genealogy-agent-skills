@@ -1442,6 +1442,9 @@ def cmd_probate_playbook(args: argparse.Namespace) -> dict:
 
 
 def write_output(data: dict, path: str) -> None:
+    if not path:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return
     out_abs = os.path.abspath(path)
     os.makedirs(os.path.dirname(out_abs), exist_ok=True)
     with open(out_abs, 'w', encoding='utf-8') as f:
@@ -1570,6 +1573,22 @@ def main() -> None:
     p_cg.add_argument('--include-geographies', action='store_true', help='Also query Census tract/county/block geographies')
     p_cg.add_argument('--output', required=True, help='Output UTF-8 JSON file path')
 
+    # 9. heir-devolution (Deterministic Exact Fractional Intestate Share Calculator + Ethics Firewall)
+    p_hd = sub.add_parser(
+        'heir-devolution',
+        help='Compute exact fractional intestate shares (Orders 1-4, per stirpes representation & paternal/maternal fente) with Heir-Contact Ethics Firewall',
+    )
+    grp_hd = p_hd.add_mutually_exclusive_group(required=True)
+    grp_hd.add_argument('--input', help='Path to estate JSON file (decedent, surviving_spouse, descendants, parents, siblings, ascendants, collaterals)')
+    grp_hd.add_argument('--demo', action='store_true', help='Run built-in synthetic 1924 multi-generation representation demo estate')
+    p_hd.add_argument(
+        '--system',
+        default='french-civil-code',
+        choices=['french-civil-code', 'common-law-per-stirpes'],
+        help='Intestate framework (default: french-civil-code art. 731 ff.)',
+    )
+    p_hd.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
     args = parser.parse_args()
     try:
         if args.command == 'sanborn-maps':
@@ -1588,6 +1607,8 @@ def main() -> None:
             data = cmd_probate_playbook(args)
         elif args.command == 'us-census-geocode':
             data = cmd_us_census_geocode(args)
+        elif args.command == 'heir-devolution':
+            data = cmd_heir_devolution(args)
         else:
             raise ValueError(f'Unknown command: {args.command}')
         write_output(data, args.output)
@@ -1638,6 +1659,357 @@ def cmd_us_census_geocode(args: argparse.Namespace) -> dict:
             'Modern Census TIGER street numbers reflect post-renumbering geometry. Always check historical street-renumbering '
             'dates (e.g., Philadelphia 1858, Chicago 1909, NYC) and Newberry Atlas of Historical County Boundaries (https://digital.newberry.org/ahcb/) for pre-1920 addresses.'
         ),
+    }
+
+
+DEMO_ESTATE: dict = {
+    'decedent': {'name': 'Jean-Baptiste Moreau (Synthetic Demo)', 'death_year': 1924},
+    'surviving_spouse': {'name': 'Marie Lefevre', 'alive': False},
+    'descendants': [
+        {'name': 'Paul Moreau', 'alive': True},
+        {
+            'name': 'Claire Moreau',
+            'alive': False,
+            'children': [
+                {'name': 'Lucie Moreau', 'alive': True},
+                {
+                    'name': 'Henri Moreau',
+                    'alive': False,
+                    'children': [{'name': 'Marc Moreau', 'alive': True}],
+                },
+            ],
+        },
+        {'name': 'Jacques Moreau (predeceased, no issue)', 'alive': False, 'children': []},
+    ],
+    'parents': {
+        'father': {'name': 'Pierre Moreau', 'alive': False},
+        'mother': {'name': 'Jeanne Bernard', 'alive': False},
+    },
+    'siblings': [],
+    'ascendants': {'paternal': [], 'maternal': []},
+    'collaterals': {'paternal': [], 'maternal': []},
+}
+
+
+def cmd_heir_devolution(args: argparse.Namespace) -> dict:
+    from fractions import Fraction
+
+    estate = DEMO_ESTATE if args.demo else json.loads(open(args.input, encoding='utf-8').read())
+    system = args.system
+
+    def _has_active_branch(node: dict) -> bool:
+        if node.get('alive') and not node.get('renounced'):
+            return True
+        return any(_has_active_branch(ch) for ch in (node.get('children') or []))
+
+    def _distribute_per_stirpes(
+        nodes: list[dict],
+        pool: Fraction,
+        order_label: str,
+        base_role: str,
+        line_label: str = 'direct',
+        path_prefix: list[str] | None = None,
+    ) -> list[dict]:
+        active = [n for n in nodes if _has_active_branch(n)]
+        if not active or pool == 0:
+            return []
+        branch_share = pool / len(active)
+        out: list[dict] = []
+        prefix = list(path_prefix or [])
+        for n in active:
+            nm = n.get('name') or 'Unnamed Heir'
+            if n.get('alive') and not n.get('renounced'):
+                out.append({
+                    'name': nm,
+                    'role': base_role if not prefix else f'{base_role} (by representation)',
+                    'order': order_label,
+                    'line': line_label,
+                    'representation_path': prefix + [nm],
+                    '_share': branch_share,
+                })
+            else:
+                out.extend(
+                    _distribute_per_stirpes(
+                        n.get('children') or [],
+                        branch_share,
+                        order_label,
+                        base_role,
+                        line_label=line_label,
+                        path_prefix=prefix + [f'{nm} [predeceased/renounced]'],
+                    )
+                )
+        return out
+
+    def _nearest_degree_split(candidates: list[dict], pool: Fraction, order_label: str, role: str, line_label: str, max_deg: int | None = None) -> list[dict]:
+        elig = [
+            c for c in candidates
+            if c.get('alive') and not c.get('renounced') and (max_deg is None or int(c.get('degree', 99)) <= max_deg)
+        ]
+        if not elig or pool == 0:
+            return []
+        min_deg = min(int(c.get('degree', 99)) for c in elig)
+        winners = [c for c in elig if int(c.get('degree', 99)) == min_deg]
+        each = pool / len(winners)
+        return [
+            {
+                'name': w.get('name') or 'Unnamed Heir',
+                'role': f'{role} (civil degree {min_deg})',
+                'order': order_label,
+                'line': line_label,
+                'representation_path': [w.get('name') or 'Unnamed Heir'],
+                '_share': each,
+            }
+            for w in winners
+        ]
+
+    spouse = estate.get('surviving_spouse') or {}
+    spouse_alive = bool(spouse.get('alive') and not spouse.get('renounced'))
+    descendants = estate.get('descendants') or []
+    has_desc = any(_has_active_branch(d) for d in descendants)
+
+    parents_obj = estate.get('parents') or {}
+    father = parents_obj.get('father') or {}
+    mother = parents_obj.get('mother') or {}
+    father_alive = bool(father.get('alive') and not father.get('renounced'))
+    mother_alive = bool(mother.get('alive') and not mother.get('renounced'))
+    living_parents = [
+        (p, label)
+        for p, alive, label in ((father, father_alive, 'paternal'), (mother, mother_alive, 'maternal'))
+        if alive
+    ]
+
+    siblings = estate.get('siblings') or []
+    has_sibs = any(_has_active_branch(s) for s in siblings)
+
+    asc = estate.get('ascendants') or {}
+    pat_asc = asc.get('paternal') or []
+    mat_asc = asc.get('maternal') or []
+    coll = estate.get('collaterals') or {}
+    pat_coll = coll.get('paternal') or []
+    mat_coll = coll.get('maternal') or []
+
+    allocations: list[dict] = []
+    rule_notes: list[str] = []
+    winning_order = 'Escheat (Desherence)'
+
+    if system == 'french-civil-code':
+        if spouse_alive:
+            spouse_name = spouse.get('name') or 'Surviving Spouse'
+            if has_desc:
+                winning_order = 'Order 1 (Descendants) + Surviving Spouse (Code civil art. 757)'
+                allocations.append({
+                    'name': spouse_name,
+                    'role': 'Surviving spouse (1/4 full ownership baseline)',
+                    'order': winning_order,
+                    'line': 'marital',
+                    'representation_path': [spouse_name],
+                    '_share': Fraction(1, 4),
+                })
+                allocations.extend(_distribute_per_stirpes(descendants, Fraction(3, 4), winning_order, 'Descendant'))
+                rule_notes.append('Art. 757: If all children are common to both spouses, surviving spouse may elect 100% usufruct instead of 1/4 full ownership.')
+            elif living_parents:
+                winning_order = 'Order 2 (Parents) + Surviving Spouse (Code civil art. 757-1)'
+                spouse_share = Fraction(1, 2) if len(living_parents) == 2 else Fraction(3, 4)
+                allocations.append({
+                    'name': spouse_name,
+                    'role': 'Surviving spouse',
+                    'order': winning_order,
+                    'line': 'marital',
+                    'representation_path': [spouse_name],
+                    '_share': spouse_share,
+                })
+                for par, lbl in living_parents:
+                    allocations.append({
+                        'name': par.get('name') or f'{lbl.title()} Parent',
+                        'role': f'Privileged ascendant ({lbl})',
+                        'order': winning_order,
+                        'line': lbl,
+                        'representation_path': [par.get('name') or lbl],
+                        '_share': Fraction(1, 4),
+                    })
+                if has_sibs:
+                    rule_notes.append('Art. 757-3 note: Siblings are generally excluded by surviving spouse, EXCEPT 1/2 droit de retour on biens de famille inherited from parents.')
+            else:
+                winning_order = 'Surviving Spouse Sole Heir (Code civil art. 757-2)'
+                allocations.append({
+                    'name': spouse_name,
+                    'role': 'Surviving spouse (no descendants or living parents)',
+                    'order': winning_order,
+                    'line': 'marital',
+                    'representation_path': [spouse_name],
+                    '_share': Fraction(1, 1),
+                })
+                if has_sibs:
+                    rule_notes.append('Art. 757-3 note: Check 1/2 droit de retour for siblings on family-origin property received by decedent from predeceased parents.')
+        else:
+            if has_desc:
+                winning_order = 'Order 1: Descendants with Representation (Code civil art. 734, 751-755)'
+                allocations.extend(_distribute_per_stirpes(descendants, Fraction(1, 1), winning_order, 'Descendant'))
+            elif living_parents or has_sibs:
+                winning_order = 'Order 2: Privileged Ascendants & Siblings (Code civil art. 736-738)'
+                if living_parents and has_sibs:
+                    par_total = Fraction(1, 4) * len(living_parents)
+                    for par, lbl in living_parents:
+                        allocations.append({
+                            'name': par.get('name') or f'{lbl.title()} Parent',
+                            'role': f'Privileged ascendant ({lbl})',
+                            'order': winning_order,
+                            'line': lbl,
+                            'representation_path': [par.get('name') or lbl],
+                            '_share': Fraction(1, 4),
+                        })
+                    allocations.extend(_distribute_per_stirpes(siblings, Fraction(1, 1) - par_total, winning_order, 'Privileged collateral (sibling/descendant)'))
+                elif living_parents:
+                    each_par = Fraction(1, len(living_parents))
+                    for par, lbl in living_parents:
+                        allocations.append({
+                            'name': par.get('name') or f'{lbl.title()} Parent',
+                            'role': f'Privileged ascendant ({lbl})',
+                            'order': winning_order,
+                            'line': lbl,
+                            'representation_path': [par.get('name') or lbl],
+                            '_share': each_par,
+                        })
+                else:
+                    allocations.extend(_distribute_per_stirpes(siblings, Fraction(1, 1), winning_order, 'Privileged collateral (sibling/descendant)'))
+            else:
+                # Order 3 (Ordinary Ascendants, art. 746-748): strictly excludes Order 4 collaterals.
+                # If ascendants survive in both lines -> 1/2 paternal / 1/2 maternal fente; if only one line -> 1/1 to that line.
+                p_asc_hits = _nearest_degree_split(pat_asc, Fraction(1, 2), 'Order 3: Ordinary Ascendants (Fente)', 'Ordinary ascendant', 'paternal')
+                m_asc_hits = _nearest_degree_split(mat_asc, Fraction(1, 2), 'Order 3: Ordinary Ascendants (Fente)', 'Ordinary ascendant', 'maternal')
+                if p_asc_hits and m_asc_hits:
+                    winning_order = 'Order 3: Ordinary Ascendants Fente Successorale (50% Paternal / 50% Maternal, art. 746-748)'
+                    allocations.extend(p_asc_hits)
+                    allocations.extend(m_asc_hits)
+                elif p_asc_hits:
+                    winning_order = 'Order 3: Ordinary Ascendants Single Branch (Paternal takes 1/1, art. 748)'
+                    allocations.extend(_nearest_degree_split(pat_asc, Fraction(1, 1), winning_order, 'Ordinary ascendant', 'paternal'))
+                elif m_asc_hits:
+                    winning_order = 'Order 3: Ordinary Ascendants Single Branch (Maternal takes 1/1, art. 748)'
+                    allocations.extend(_nearest_degree_split(mat_asc, Fraction(1, 1), winning_order, 'Ordinary ascendant', 'maternal'))
+                else:
+                    # Order 4 (Ordinary Collaterals <= 6th degree, art. 745 & 749-750) with Fente Successorale
+                    p_col_hits = _nearest_degree_split(pat_coll, Fraction(1, 2), 'Order 4: Ordinary Collaterals <= 6th deg (Fente)', 'Ordinary collateral', 'paternal', max_deg=6)
+                    m_col_hits = _nearest_degree_split(mat_coll, Fraction(1, 2), 'Order 4: Ordinary Collaterals <= 6th deg (Fente)', 'Ordinary collateral', 'maternal', max_deg=6)
+                    if p_col_hits and m_col_hits:
+                        winning_order = 'Order 4: Ordinary Collaterals Fente Successorale (50% Paternal / 50% Maternal, art. 749-750)'
+                        allocations.extend(p_col_hits)
+                        allocations.extend(m_col_hits)
+                    elif p_col_hits:
+                        winning_order = 'Order 4: Ordinary Collaterals Single Branch (Paternal takes 1/1, art. 750)'
+                        allocations.extend(_nearest_degree_split(pat_coll, Fraction(1, 1), winning_order, 'Ordinary collateral', 'paternal', max_deg=6))
+                    elif m_col_hits:
+                        winning_order = 'Order 4: Ordinary Collaterals Single Branch (Maternal takes 1/1, art. 750)'
+                        allocations.extend(_nearest_degree_split(mat_coll, Fraction(1, 1), winning_order, 'Ordinary collateral', 'maternal', max_deg=6))
+                    else:
+                        winning_order = 'Escheat / Desherence (No eligible heir within 6th civil degree, art. 539/811)'
+                        rule_notes.append('No surviving heir identified through the 6th civil degree: check unsearched pre-1970 sibling descendants, maternal half-branches, and Tables des Successions et Absences (3 Q).')
+    else:
+        # common-law-per-stirpes illustrative intestate baseline
+        rule_notes.append('Illustrative common-law per stirpes baseline; actual US state / UK / Commonwealth intestacy shares, dower/curtesy, and spousal statutory minimums vary substantially by jurisdiction and year of death.')
+        if spouse_alive:
+            spouse_name = spouse.get('name') or 'Surviving Spouse'
+            if has_desc:
+                active_branches = sum(1 for d in descendants if _has_active_branch(d))
+                sp_share = Fraction(1, 2) if active_branches == 1 else Fraction(1, 3)
+                winning_order = 'Spouse + Descendants (Per Stirpes)'
+                allocations.append({
+                    'name': spouse_name,
+                    'role': 'Surviving spouse (illustrative statutory share)',
+                    'order': winning_order,
+                    'line': 'marital',
+                    'representation_path': [spouse_name],
+                    '_share': sp_share,
+                })
+                allocations.extend(_distribute_per_stirpes(descendants, Fraction(1, 1) - sp_share, winning_order, 'Descendant'))
+            else:
+                winning_order = 'Surviving Spouse (No Descendants)'
+                allocations.append({
+                    'name': spouse_name,
+                    'role': 'Surviving spouse',
+                    'order': winning_order,
+                    'line': 'marital',
+                    'representation_path': [spouse_name],
+                    '_share': Fraction(1, 1),
+                })
+        elif has_desc:
+            winning_order = 'Order 1: Descendants (Per Stirpes)'
+            allocations.extend(_distribute_per_stirpes(descendants, Fraction(1, 1), winning_order, 'Descendant'))
+        elif living_parents:
+            winning_order = 'Order 2: Surviving Parents'
+            each = Fraction(1, len(living_parents))
+            for par, lbl in living_parents:
+                allocations.append({
+                    'name': par.get('name') or f'{lbl.title()} Parent',
+                    'role': f'Parent ({lbl})',
+                    'order': winning_order,
+                    'line': lbl,
+                    'representation_path': [par.get('name') or lbl],
+                    '_share': each,
+                })
+        elif has_sibs:
+            winning_order = 'Order 3: Siblings & Issue (Per Stirpes)'
+            allocations.extend(_distribute_per_stirpes(siblings, Fraction(1, 1), winning_order, 'Sibling / issue'))
+        else:
+            all_kin = [
+                {**x, '_line': lbl}
+                for lbl, grp in (('paternal', pat_asc), ('maternal', mat_asc), ('paternal', pat_coll), ('maternal', mat_coll))
+                for x in grp
+                if x.get('alive') and not x.get('renounced')
+            ]
+            if all_kin:
+                min_deg = min(int(x.get('degree', 99)) for x in all_kin)
+                winners = [x for x in all_kin if int(x.get('degree', 99)) == min_deg]
+                each = Fraction(1, len(winners))
+                winning_order = f'Order 4: Nearest Next-of-Kin (Civil Degree {min_deg})'
+                for w in winners:
+                    allocations.append({
+                        'name': w.get('name') or 'Unnamed Kin',
+                        'role': f'Next-of-kin (degree {min_deg})',
+                        'order': winning_order,
+                        'line': w['_line'],
+                        'representation_path': [w.get('name') or 'Unnamed Kin'],
+                        '_share': each,
+                    })
+            else:
+                winning_order = 'Escheat (No Eligible Intestate Heir Identified)'
+
+    total_frac = sum((a['_share'] for a in allocations), Fraction(0))
+    if allocations and total_frac != Fraction(1, 1):
+        raise RuntimeError(f'Internal fractional allocation invariant failed: sum={total_frac}')
+
+    formatted_heirs = []
+    for a in allocations:
+        sh: Fraction = a.pop('_share')
+        a['share_fraction'] = f'{sh.numerator}/{sh.denominator}'
+        a['share_decimal'] = round(float(sh), 6)
+        a['share_percent'] = round(float(sh) * 100.0, 4)
+        formatted_heirs.append(a)
+
+    return {
+        'tool': 'heir-devolution',
+        'status': 'DETERMINISTIC_EXACT',
+        'system': system,
+        'mode': 'demo_estate' if args.demo else 'input_json',
+        'decedent': estate.get('decedent') or {},
+        'winning_order': winning_order,
+        'heir_count': len(formatted_heirs),
+        'total_allocated_fraction': f'{total_frac.numerator}/{total_frac.denominator}',
+        'heirs': formatted_heirs,
+        'rule_notes': rule_notes,
+        'legal_disclaimer': (
+            'INDICATIVE GENEALOGICAL ESTIMATION ONLY. This calculator models textbook intestate succession rules '
+            'to help genealogists scope probate packets and descendant research. It is NOT legal advice; only a '
+            'licensed notary (notaire) or probate attorney applying the exact jurisdiction, death-date statute, '
+            'wills, marital property regime, and forced-heirship/dower rules can validate an estate devolution.'
+        ),
+        'heir_contact_ethics_and_anti_scam_firewall': [
+            'NEVER ask any suspected living heir for money, bank account details, identity documents, or upfront fees.',
+            'NEVER disclose speculative estate values or apply urgency/pressure in cold contact with living relatives.',
+            'Route verified heir-location leads strictly through the instructed notary, court administrator, or municipality (mairie).',
+            'If a relative receives a commercial contrat de revelation de succession (heir-hunter contract), advise independent verification of the named notary via official public directories (e.g., notaires.fr or state court probate docket) before signing.',
+            'NEVER publish living heirs names, addresses, phone numbers, or emails in public trees, GEDCOMs, or repositories.',
+        ],
     }
 
 

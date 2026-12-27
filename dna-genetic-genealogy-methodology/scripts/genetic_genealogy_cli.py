@@ -1591,6 +1591,383 @@ def cmd_ancient_dna_search(args: argparse.Namespace) -> dict[str, Any]:
 
 
 # =============================================================================
+# 7. Exact Malecot/Wright Pedigree Inbreeding, Implexe & Consanguinity Calculator
+#    (pedigree-inbreeding — independent Apache-2.0 implementation inspired by
+#     classic Malecot/Wright kinship algorithms and datamoc/genesearch)
+# =============================================================================
+DEMO_PEDIGREE_GEDCOM = """0 HEAD
+1 SOUR SYNTHETIC_DEMO
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 NAME Henri /Lefevre/
+1 SEX M
+1 BIRT
+2 DATE 1752
+1 DEAT
+2 DATE 1820
+0 @I2@ INDI
+1 NAME Marie /Dubois/
+1 SEX F
+1 BIRT
+2 DATE 1756
+1 DEAT
+2 DATE 1825
+0 @I3@ INDI
+1 NAME Pierre /Lefevre/
+1 SEX M
+1 BIRT
+2 DATE 1778
+1 DEAT
+2 DATE 1844
+0 @I4@ INDI
+1 NAME Jeanne /Lefevre/
+1 SEX F
+1 BIRT
+2 DATE 1781
+1 DEAT
+2 DATE 1850
+0 @I5@ INDI
+1 NAME Anne /Moreau/
+1 SEX F
+1 BIRT
+2 DATE 1780
+1 DEAT
+2 DATE 1848
+0 @I6@ INDI
+1 NAME Louis /Bernard/
+1 SEX M
+1 BIRT
+2 DATE 1779
+1 DEAT
+2 DATE 1846
+0 @I7@ INDI
+1 NAME Charles /Lefevre/
+1 SEX M
+1 BIRT
+2 DATE 1805
+1 DEAT
+2 DATE 1872
+0 @I8@ INDI
+1 NAME Claire /Bernard/
+1 SEX F
+1 BIRT
+2 DATE 1808
+1 DEAT
+2 DATE 1879
+0 @I9@ INDI
+1 NAME Francois /Lefevre/
+1 SEX M
+1 BIRT
+2 DATE 1833
+1 DEAT
+2 DATE 1901
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 CHIL @I4@
+0 @F2@ FAM
+1 HUSB @I3@
+1 WIFE @I5@
+1 CHIL @I7@
+0 @F3@ FAM
+1 HUSB @I6@
+1 WIFE @I4@
+1 CHIL @I8@
+0 @F4@ FAM
+1 HUSB @I7@
+1 WIFE @I8@
+1 CHIL @I9@
+0 TRLR
+"""
+
+
+def _parse_pedigree_gedcom(raw_text: str) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
+    import re
+
+    indis: dict[str, dict[str, Any]] = {}
+    fams: dict[str, dict[str, Any]] = {}
+    cur_kind = None
+    cur_id = None
+    cur_sub = None
+    for line in raw_text.splitlines():
+        m = re.match(r'^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([A-Z0-9_]+)(?:\s+(.*))?$', line)
+        if not m:
+            continue
+        lvl, xref, tag, val = int(m.group(1)), m.group(2), m.group(3), (m.group(4) or '').strip()
+        if lvl == 0:
+            cur_sub = None
+            if tag == 'INDI' and xref:
+                cur_kind, cur_id = 'INDI', xref
+                indis[xref] = {'id': xref, 'name': '', 'sex': '', 'birth_year': None}
+            elif tag == 'FAM' and xref:
+                cur_kind, cur_id = 'FAM', xref
+                fams[xref] = {'parents': [], 'children': []}
+            else:
+                cur_kind, cur_id = None, None
+        elif cur_kind == 'INDI' and cur_id:
+            rec = indis[cur_id]
+            if lvl == 1:
+                cur_sub = tag
+                if tag == 'NAME' and not rec['name']:
+                    rec['name'] = val.replace('/', '').strip()
+                elif tag == 'SEX' and not rec['sex']:
+                    rec['sex'] = val.upper()[:1]
+            elif lvl == 2 and tag == 'DATE' and cur_sub in ('BIRT', 'CHR', 'BAPM') and rec['birth_year'] is None:
+                ym = re.search(r'\b(1\d{3}|20\d{2})\b', val)
+                if ym:
+                    rec['birth_year'] = int(ym.group(1))
+        elif cur_kind == 'FAM' and cur_id:
+            if lvl == 1 and tag in ('HUSB', 'WIFE') and val:
+                fams[cur_id]['parents'].append(val)
+            elif lvl == 1 and tag == 'CHIL' and val:
+                fams[cur_id]['children'].append(val)
+
+    parents_map: dict[str, list[str]] = {iid: [] for iid in indis}
+    for fam in fams.values():
+        valid_pars = [p for p in fam['parents'] if p in indis]
+        for ch in fam['children']:
+            if ch in indis:
+                for p in valid_pars:
+                    if p != ch and p not in parents_map[ch] and len(parents_map[ch]) < 2:
+                        parents_map[ch].append(p)
+    return indis, parents_map
+
+
+def cmd_pedigree_inbreeding(args: argparse.Namespace) -> dict[str, Any]:
+    import math
+    from collections import Counter, deque
+    from fractions import Fraction
+
+    raw_text = DEMO_PEDIGREE_GEDCOM if args.demo else open(args.file, encoding='utf-8-sig', errors='replace').read()
+    indis, raw_parents = _parse_pedigree_gedcom(raw_text)
+    if not indis:
+        raise ValueError('No INDI records found in GEDCOM input.')
+
+    # 1. Cycle-safe DAG sanitization & topological depth
+    dag_parents: dict[str, list[str]] = {iid: [] for iid in indis}
+    cycle_warnings: list[str] = []
+    state: dict[str, int] = {}  # 0/absent=unvisited, 1=visiting, 2=done
+
+    def dfs_clean(node: str) -> None:
+        state[node] = 1
+        for p in raw_parents.get(node, []):
+            st = state.get(p, 0)
+            if st == 1:
+                cycle_warnings.append(f'Dropped impossible ancestor cycle edge: {node} -> {p}')
+                continue
+            dag_parents[node].append(p)
+            if st == 0:
+                dfs_clean(p)
+        state[node] = 2
+
+    for iid in indis:
+        if state.get(iid, 0) == 0:
+            dfs_clean(iid)
+
+    depth: dict[str, int] = {}
+
+    def get_depth(node: str) -> int:
+        if node in depth:
+            return depth[node]
+        pars = dag_parents.get(node, [])
+        d = 0 if not pars else 1 + max(get_depth(p) for p in pars)
+        depth[node] = d
+        return d
+
+    for iid in indis:
+        get_depth(iid)
+
+    # 2. Exact Malecot/Wright recursive kinship phi(a, b) with rational Fraction arithmetic
+    memo: dict[tuple[str, str], Fraction] = {}
+
+    def phi(a: str, b: str) -> Fraction:
+        if depth[a] < depth[b] or (depth[a] == depth[b] and a > b):
+            a, b = b, a
+        key = (a, b)
+        if key in memo:
+            return memo[key]
+        pars = dag_parents.get(a, [])
+        if a == b:
+            if len(pars) == 2:
+                val = Fraction(1, 2) * (1 + phi(pars[0], pars[1]))
+            else:
+                val = Fraction(1, 2)
+        else:
+            if not pars:
+                val = Fraction(0)
+            else:
+                val = Fraction(1, 2) * sum((phi(p, b) for p in pars), Fraction(0))
+        memo[key] = val
+        return val
+
+    def inbreeding_f(node: str) -> Fraction:
+        pars = dag_parents.get(node, [])
+        return phi(pars[0], pars[1]) if len(pars) == 2 else Fraction(0)
+
+    def ancestor_min_depths(start: str) -> dict[str, int]:
+        dist: dict[str, int] = {start: 0}
+        q = deque([start])
+        while q:
+            cur = q.popleft()
+            for p in dag_parents.get(cur, []):
+                if p not in dist:
+                    dist[p] = dist[cur] + 1
+                    q.append(p)
+        return dist
+
+    def describe_inbred(node: str) -> dict[str, Any]:
+        pars = dag_parents.get(node, [])
+        f_val = inbreeding_f(node)
+        p1, p2 = (pars[0], pars[1]) if len(pars) == 2 else ('', '')
+        f_p1 = inbreeding_f(p1) if p1 else Fraction(0)
+        f_p2 = inbreeding_f(p2) if p2 else Fraction(0)
+        r_wright = (
+            (2.0 * float(f_val)) / math.sqrt((1.0 + float(f_p1)) * (1.0 + float(f_p2)))
+            if len(pars) == 2 and f_val > 0
+            else 0.0
+        )
+
+        common_ancestors = []
+        dispensation_alert = None
+        if len(pars) == 2 and f_val > 0:
+            a1 = ancestor_min_depths(p1)
+            a2 = ancestor_min_depths(p2)
+            shared = set(a1) & set(a2)
+            # Keep lowest (minimal) common ancestors: those having no child also in shared
+            children_of: dict[str, list[str]] = {}
+            for ch, ps in dag_parents.items():
+                for p in ps:
+                    children_of.setdefault(p, []).append(ch)
+            mrcas = [
+                ca for ca in shared
+                if not any(ch in shared for ch in children_of.get(ca, []))
+            ]
+            mrcas.sort(key=lambda ca: (a1[ca] + a2[ca], max(a1[ca], a2[ca]), ca))
+            for ca in mrcas[:10]:
+                d1, d2 = a1[ca], a2[ca]
+                civ_deg = d1 + d2
+                can_hi, can_lo = max(d1, d2), min(d1, d2)
+                can_label = (
+                    f'{can_hi}th canonical degree (equal)'
+                    if d1 == d2
+                    else f'{can_lo} to {can_hi} canonical degree (unequal)'
+                )
+                common_ancestors.append({
+                    'ancestor_id': ca,
+                    'ancestor_name': indis[ca]['name'] or ca,
+                    'steps_from_parent_1': d1,
+                    'steps_from_parent_2': d2,
+                    'civil_roman_degree': civ_deg,
+                    'catholic_canonical_degree': can_label,
+                })
+            if common_ancestors:
+                top = common_ancestors[0]
+                hi_deg = max(top['steps_from_parent_1'], top['steps_from_parent_2'])
+                if hi_deg <= 4:
+                    dispensation_alert = (
+                        f"Parents are related at the {top['catholic_canonical_degree']} (civil degree {top['civil_roman_degree']}). "
+                        "Pre-1917 Catholic Canon Law required a formal marriage dispensation through the 4th canonical degree "
+                        "(post-1917 through 3rd degree): search diocesan Dispensa de Consanguinidad / Dispense de consanguinite / "
+                        "Processetti files, which frequently preserve 3-to-4-generation ancestor charts!"
+                    )
+
+        return {
+            'id': node,
+            'name': indis[node]['name'] or node,
+            'birth_year': indis[node]['birth_year'],
+            'parents': [{'id': p, 'name': indis[p]['name'] or p} for p in pars],
+            'inbreeding_F_fraction': f'{f_val.numerator}/{f_val.denominator}',
+            'inbreeding_F_decimal': round(float(f_val), 6),
+            'inbreeding_F_percent': round(float(f_val) * 100.0, 4),
+            'parents_kinship_phi': round(float(f_val), 6),
+            'parents_wright_relationship_r': round(r_wright, 6),
+            'expected_autosomal_roh_cm': round(float(f_val) * 3400.0, 1),
+            'minimal_common_ancestors': common_ancestors,
+            'dispensation_alert': dispensation_alert,
+        }
+
+    inbred_list = []
+    for iid in indis:
+        if inbreeding_f(iid) > 0:
+            inbred_list.append(describe_inbred(iid))
+    inbred_list.sort(key=lambda x: (-x['inbreeding_F_decimal'], x['id']))
+
+    # 3. Pick focal individual for generation-by-generation Implexe / Pedigree Collapse table
+    focal = args.target.strip() if args.target else ''
+    if focal:
+        if focal not in indis:
+            raise ValueError(f'Target individual {focal!r} not found in GEDCOM.')
+    elif inbred_list:
+        focal = inbred_list[0]['id']
+    else:
+        focal = max(indis.keys(), key=lambda k: (depth[k], k))
+
+    implexe_by_gen = []
+    cur_slots = [focal]
+    max_gen = max(1, min(int(args.max_gen), 20))
+    for g in range(1, max_gen + 1):
+        next_slots: list[str] = []
+        for node in cur_slots:
+            next_slots.extend(dag_parents.get(node, []))
+        if not next_slots:
+            break
+        occupied = len(next_slots)
+        counts = Counter(next_slots)
+        unique = len(counts)
+        theoretical = 2 ** g
+        implexe_pct = round((1.0 - (unique / occupied)) * 100.0, 2)
+        repeated = [
+            {'id': anc, 'name': indis[anc]['name'] or anc, 'occurrences': cnt}
+            for anc, cnt in counts.items()
+            if cnt > 1
+        ]
+        repeated.sort(key=lambda x: (-x['occurrences'], x['id']))
+        implexe_by_gen.append({
+            'generation': g,
+            'theoretical_slots': theoretical,
+            'recorded_slots': occupied,
+            'unique_ancestors': unique,
+            'completeness_percent': round((occupied / theoretical) * 100.0, 2),
+            'implexe_collapse_percent': implexe_pct,
+            'repeated_ancestors_in_generation': repeated[:10],
+        })
+        cur_slots = next_slots
+
+    focal_detail = describe_inbred(focal)
+    dna_interpretation = (
+        f"Focal individual {focal_detail['name']} has F = {focal_detail['inbreeding_F_fraction']} "
+        f"({focal_detail['inbreeding_F_percent']}%). Expect ~{focal_detail['expected_autosomal_roh_cm']} cM "
+        "of autosomal Runs of Homozygosity (ROH) and inflated shared-cM totals across collateral matches "
+        "descending through the collapsed branch (flag --endogamy in cm-relationship and leeds-cluster)."
+        if focal_detail['inbreeding_F_decimal'] > 0
+        else (
+            f"Focal individual {focal_detail['name']} shows F = 0 across the documented pedigree "
+            "(no documented consanguineous loop between parents; deeper undocumented endogamy may still exist)."
+        )
+    )
+
+    return {
+        'tool': 'pedigree-inbreeding',
+        'status': 'DETERMINISTIC_EXACT',
+        'mode': 'demo_first_cousin_marriage' if args.demo else 'gedcom_file',
+        'source_file': None if args.demo else args.file,
+        'total_individuals': len(indis),
+        'inbred_individuals_count': len(inbred_list),
+        'cycle_warnings': cycle_warnings,
+        'focal_individual': focal_detail,
+        'focal_implexe_by_generation': implexe_by_gen,
+        'all_inbred_individuals': inbred_list[:50],
+        'dna_and_archival_interpretation': dna_interpretation,
+        'method_notes': (
+            'Exact Malecot/Wright recursive kinship phi(x,y) via rational Fraction arithmetic with '
+            'topological depth ordering and automatic (1 + F_A) inbred-ancestor propagation.'
+        ),
+    }
+
+
+# =============================================================================
 # Output Writer & CLI Parser
 # =============================================================================
 def write_output(data: dict[str, Any], output_path: str) -> None:
@@ -1680,6 +2057,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_adna.add_argument('--limit', type=int, default=8, help='Max Zenodo datasets to return (default 8)')
     p_adna.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
 
+    # 7. pedigree-inbreeding (Exact Malecot/Wright F, Implexe & Catholic Dispensation Predictor)
+    p_inb = sub.add_parser(
+        'pedigree-inbreeding',
+        help='Compute exact Malecot/Wright inbreeding F, kinship phi, per-generation Implexe & Catholic Dispensa alerts from GEDCOM',
+    )
+    grp_inb = p_inb.add_mutually_exclusive_group(required=True)
+    grp_inb.add_argument('--file', help='Path to GEDCOM (.ged) file')
+    grp_inb.add_argument('--demo', action='store_true', help='Run built-in synthetic 1st-cousin marriage GEDCOM (exact F = 1/16)')
+    p_inb.add_argument('--target', default='', help='Optional focal INDI xref (e.g., @I9@); defaults to most inbred or deepest node')
+    p_inb.add_argument('--max-gen', type=int, default=10, help='Maximum ancestor generations for Implexe breakdown (default 10)')
+    p_inb.add_argument('--output', default='', help='Optional UTF-8 JSON output file path (defaults to stdout)')
+
     return parser
 
 
@@ -1699,6 +2088,8 @@ def main() -> None:
             data = cmd_yfull_lookup(args)
         elif args.command == 'ancient-dna-search':
             data = cmd_ancient_dna_search(args)
+        elif args.command == 'pedigree-inbreeding':
+            data = cmd_pedigree_inbreeding(args)
         else:
             sys.exit(1)
         write_output(data, args.output)

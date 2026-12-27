@@ -1169,8 +1169,149 @@ def cmd_build_migration_map(args):
     return None
 
 
+def cmd_audit_bottlenecks(args):
+    """Find load-bearing parent->child links where one unproven link props up an entire ancestral subtree."""
+    raw = json.load(open(args.input, encoding='utf-8'))
+    people_raw = raw.get('people') if isinstance(raw, dict) else raw
+    by_num = {}
+    for p in people_raw:
+        n = int(p['ahnentafel'])
+        by_num[n] = sanitize_person_for_output(p)
+
+    # Recursively count upstream ancestors depending on slot n (including n itself)
+    memo: dict[int, int] = {}
+
+    def subtree_size(n: int) -> int:
+        if n in memo:
+            return memo[n]
+        if n not in by_num:
+            return 0
+        cnt = 1 + subtree_size(2 * n) + subtree_size(2 * n + 1)
+        memo[n] = cnt
+        return cnt
+
+    bottlenecks = []
+    for n, p in sorted(by_num.items()):
+        if n == 1:
+            continue
+        dep_count = subtree_size(n)
+        proven = bool(p.get('link_to_child_proven', False))
+        level = p.get('highest_level', 'Missing')
+        needs_proof = (not proven) or (level != 'Document')
+        if needs_proof and (dep_count >= args.min_dependents):
+            child = by_num.get(n // 2)
+            bottlenecks.append({
+                'ahnentafel': n,
+                'generation': p['generation'],
+                'ancestor_name': p['name'],
+                'child_ahnentafel': n // 2,
+                'child_name': child['name'] if child else f'#{n // 2}',
+                'dependent_ancestors_count': dep_count,
+                'link_to_child_proven': proven,
+                'highest_level': level,
+                'missing_document': p.get('missing_document', ''),
+                'priority_reason': (
+                    f"Gen {p['generation']} load-bearing link supports {dep_count} ancestor(s) "
+                    f"but lacks primary Document proof (proven={proven}, level={level})."
+                ),
+            })
+
+    bottlenecks.sort(key=lambda x: (x['generation'], -x['dependent_ancestors_count'], x['ahnentafel']))
+    return {
+        'tool': 'audit-bottlenecks',
+        'status': 'DETERMINISTIC_VERIFIED',
+        'total_people': len(by_num),
+        'bottleneck_count': len(bottlenecks),
+        'bottlenecks': bottlenecks[:max(1, args.limit)],
+        'rule': (
+            'Verify low-generation load-bearing links BEFORE chasing deeper generations: '
+            'if an unproven Gen 3-4 parent link is wrong, every ancestor in its upstream subtree collapses.'
+        ),
+    }
+
+
+def cmd_verify_privacy(args):
+    """Hard post-export privacy gate verifying exported GEDCOM/HTML leaks zero living-person PII or names."""
+    import sys
+
+    exported_text = open(args.exported, encoding='utf-8', errors='replace').read()
+    leaks = []
+
+    # 1. Check against source tree.json living/unknown-death people if supplied
+    living_checked = 0
+    if args.source_tree:
+        raw = json.load(open(args.source_tree, encoding='utf-8'))
+        people_raw = raw.get('people') if isinstance(raw, dict) else raw
+        for p in people_raw:
+            if not is_living_or_unknown(p):
+                continue
+            living_checked += 1
+            for field in ('birth', 'marriage', 'death'):
+                f = p.get(field) or {}
+                if isinstance(f, dict):
+                    for k in ('date', 'place'):
+                        val = str(f.get(k) or '').strip()
+                        if len(val) >= 4 and val in exported_text:
+                            leaks.append({
+                                'kind': f'living_{field}_{k}_leak',
+                                'person': p.get('name', 'Unknown'),
+                                'leaked_value': val,
+                            })
+            if args.strict_hide_names:
+                nm = str(p.get('name') or '').strip()
+                if len(nm) >= 3 and nm.lower() in exported_text.lower():
+                    leaks.append({
+                        'kind': 'living_name_present',
+                        'person': nm,
+                        'leaked_value': nm,
+                    })
+
+    # 2. Check GEDCOM masked records ("Living /Private/" or "Vivant /Privé/") for leaked vital/contact tags
+    if args.exported.lower().endswith('.ged'):
+        blocks = re.split(r'(?m)^0 ', exported_text)
+        for blk in blocks:
+            lines = blk.splitlines()
+            if not lines or 'INDI' not in lines[0]:
+                continue
+            body = '\n'.join(lines[1:])
+            if re.search(r'(Living\s*/Private/|Vivant\s*/Priv)', body, re.I):
+                bad_tags = [
+                    ln.strip() for ln in lines[1:]
+                    if re.match(r'^[12]\s+(BIRT|DEAT|DATE|PLAC|RESI|EMAIL|PHON|SSN|ADDR)\b', ln.strip())
+                ]
+                if bad_tags:
+                    leaks.append({
+                        'kind': 'masked_gedcom_tag_leak',
+                        'record': lines[0].strip(),
+                        'leaked_tags': bad_tags[:10],
+                    })
+
+    # 3. Scan for raw SSN / email / phone patterns in exported artifact
+    for pat, label in PII_PATTERNS:
+        hits = pat.findall(exported_text)
+        if hits:
+            leaks.append({'kind': 'pii_pattern_leak', 'pattern': label, 'count': len(hits)})
+
+    passed = len(leaks) == 0
+    result = {
+        'tool': 'verify-privacy',
+        'exported_file': args.exported,
+        'living_checked': living_checked,
+        'leak_count': len(leaks),
+        'status': 'PASS_ZERO_LEAKS' if passed else 'FAIL_PRIVACY_LEAK_DETECTED',
+        'leaks': leaks,
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    with open(args.output, 'w', encoding='utf-8') as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+    print(f"Wrote {args.output} (verify-privacy: {result['status']})")
+    if not passed:
+        sys.exit(1)
+    return None
+
+
 def main():
-    p = argparse.ArgumentParser(description='Interactive Ahnentafel family tree builder, migration atlas, sanity auditor & GEDCOM 5.5.1 exporter')
+    p = argparse.ArgumentParser(description='Interactive Ahnentafel family tree builder, migration atlas, bottleneck/privacy auditor & GEDCOM 5.5.1 exporter')
     sub = p.add_subparsers(dest='cmd', required=True)
 
     p1 = sub.add_parser('ahnentafel', help='Compute generation, parent, child, and lineage path for an Ahnentafel number')
@@ -1197,10 +1338,24 @@ def main():
     p5.add_argument('--title', default='')
     p5.add_argument('--output', required=True)
 
+    p6 = sub.add_parser('audit-bottlenecks', help='Rank load-bearing unproven parent links by upstream dependent ancestor count')
+    p6.add_argument('--input', required=True, help='Path to tree.json')
+    p6.add_argument('--min-dependents', type=int, default=1, help='Minimum dependent ancestors supported by link (default 1)')
+    p6.add_argument('--limit', type=int, default=30, help='Max bottlenecks to return (default 30)')
+    p6.add_argument('--output', required=True)
+
+    p7 = sub.add_parser('verify-privacy', help='Hard post-export privacy gate verifying exported GEDCOM/HTML leaks zero living PII (exits 1 on leak)')
+    p7.add_argument('--exported', required=True, help='Path to exported .ged or .html file')
+    p7.add_argument('--source-tree', default='', help='Optional source tree.json to cross-check living dates/places/names')
+    p7.add_argument('--strict-hide-names', action='store_true', help='Also fail if any living person name appears in exported file')
+    p7.add_argument('--output', required=True)
+
     args = p.parse_args()
     handlers = {
         'ahnentafel': cmd_ahnentafel,
         'audit': cmd_audit,
+        'audit-bottlenecks': cmd_audit_bottlenecks,
+        'verify-privacy': cmd_verify_privacy,
         'build-html': cmd_build_html,
         'build-migration-map': cmd_build_migration_map,
         'export-gedcom': cmd_export_gedcom,

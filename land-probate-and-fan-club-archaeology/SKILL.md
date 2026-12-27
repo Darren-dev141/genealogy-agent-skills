@@ -152,3 +152,36 @@ uv run scripts/land_probate_cli.py us-census-geocode --address "18 W Chelten Ave
 
 ### 2. Newberry Atlas of Historical County Boundaries (`DOCUMENTED`)
 - **`https://digital.newberry.org/ahcb/`:** Authoritative day-by-day polygon boundaries for every US county from **1629 to 2000** (free GeoJSON/Shapefile/KML downloads). Essential whenever a rural farm stayed stationary while county lines shifted into a new courthouse!
+
+---
+
+## Probate Heir Research (*Généalogie successorale*) & Intestate Devolution Calculator (`heir-devolution`)
+
+Probate genealogy runs **downward** (from a decedent to surviving descendants or collateral heirs across 1st–6th civil degrees) to verify whether every heir named in an estate packet, *Table des Successions et Absences (3 Q)*, or chancery partition suit has been accounted for:
+
+```bash
+# Built-in 1924 multi-generation representation demo (exact rational Fractions summing to 1/1)
+uv run scripts/land_probate_cli.py heir-devolution --demo
+
+# Custom estate JSON under French Civil Code (art. 731 ff.) or Common-Law Per Stirpes baseline
+uv run scripts/land_probate_cli.py heir-devolution \
+  --input /path/to/estate.json --system french-civil-code --output /tmp/devolution.json
+```
+
+### Key Rules Modeled (Exact `fractions.Fraction` Arithmetic)
+1. **Orders 1–4 & Surviving Spouse (`french-civil-code` art. 731–758-5):**
+   - **Order 1 (Descendants):** Unlimited *représentation par souches* (per stirpes) so grandchildren/great-grandchildren step into a predeceased parent's branch share.
+   - **Order 2 (Privileged Ascendants & Siblings):** `1/4` per surviving parent + remainder to siblings/issue per stirpes (or `1/1` to surviving parents/siblings alone).
+   - **Order 3 (Ordinary Ascendants, art. 746–748):** Strictly excludes Order 4 collaterals; splits `1/2` paternal / `1/2` maternal (*fente successorale*), or `1/1` to the surviving ascendant branch if one side is empty.
+   - **Order 4 (Ordinary Collaterals through 6th Civil Degree, art. 745 & 749–750):** Splits `1/2` paternal / `1/2` maternal by nearest civil degree within each line (collaterals beyond 6th degree excluded -> *déshérence*/escheat).
+2. **Illustrative `common-law-per-stirpes` Baseline:** Models Order 1 descendants per stirpes, parents, siblings/issue, and nearest next-of-kin for historical US/UK/Commonwealth probate scoping.
+
+> **Mandatory Legal Disclaimer:** `heir-devolution` provides **indicative genealogical estimation only** to scope estate packets and descendant trees. It is **NOT legal advice** — only a licensed notary (*notaire*) or probate attorney applying the exact jurisdiction, death-date statute, wills, marital regime, and dower/forced-heirship law can validate a legal devolution.
+
+### Mandatory Heir-Contact Ethics & Anti-Scam / Revelation-Contract Firewall
+1. **Never demand money, bank details, or ID documents** from any suspected living heir.
+2. **Never pressure living relatives or disclose speculative estate values** in cold outreach.
+3. **Route verified living-heir leads strictly through the instructed notary, probate court administrator, or municipality (*mairie*).**
+4. **Revelation-Contract Verification Rule:** If a family member receives a commercial *contrat de révélation de succession* (contingency-fee heir-hunter contract), remind them to **independently verify the named notary** through official public directories (e.g., `notaires.fr` in France or the county probate court docket in the US/UK) before signing anything.
+5. **Zero Public Living-Heir PII:** Never publish living heirs' names, addresses, phones, or emails in public trees, GEDCOMs, or repositories.
+

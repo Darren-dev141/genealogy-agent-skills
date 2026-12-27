@@ -49,6 +49,10 @@ uv run scripts/francophone_cli.py republican-date \
 uv run scripts/francophone_cli.py route-francophone \
   --region quebec-acadia --surname "Roy dit Desjardins" --year 1798 \
   --output /tmp/route_qc.json
+
+# 5. Query LIVE French IdRef/ABES Authority Solr JSON API (returns PPN, dates, BnF ARK & VIAF cross-links)
+uv run scripts/francophone_cli.py idref-authorities \
+  --surname "Pasteur" --first-name "Louis" --limit 5 --output /tmp/idref_pasteur.json
 ```
 
 ---
@@ -59,7 +63,8 @@ uv run scripts/francophone_cli.py route-francophone \
 | --- | --- | --- | --- |
 | **MatchID INSEE Death Index (`deces.matchid.io`)** | `VERIFIED` (Live HTTP 200) | **27M+ official French death records (1970–present)** via `insee-deaths`. Returns exact birth date, birth commune + INSEE code, death date/place, certificate ID, and INSEE source line. | **Does NOT list parents' names** and omits pre-1970 deaths. Use `birth_date_iso` + `birth_insee_code` to request the *acte de naissance intégral* (which names both parents). |
 | **French GeoAPI (`geo.api.gouv.fr`)** | `VERIFIED` (Live HTTP 200) | Official communes, 5-digit **INSEE codes**, postal codes, departments, regions, AND **`communes_associees_deleguees`** via `communes`. | **Merged Commune Trap:** Pre-merger *État Civil* & *BMS* registers remain filed under the **former commune name**, not only the modern *commune nouvelle*! |
-| **Metropolitan France & Overseas (*ANOM*)** | `DOCUMENTED` | Free **Archives Départementales (AD)** portals: *État Civil* (20 Sep 1792+), *Tables Décennales* (1802+), *BMS* parish registers (pre-1792, Ordonnance de Villers-Cotterêts 1539 / Code Louis 1667), *Recensements* (1836–1936), *Registres Matricules Militaires* (1 R, age 20–46 via *Grand Mémorial*), *Tables des successions et absences* (3 Q), Notaries (3 E), and **ANOM** (Algeria 1830–1962, DOM-TOM, Pondicherry, Indochina, *Bagne*). | **Paris (`75`):** 1871 fire destroyed pre-1860 *État Civil* — check *Actes reconstitués* & *Minutier Central*. **Alsace-Moselle (`57/67/68`):** 1871–1918 *Standesamt* acts are in **German** (often Kurrent script); check 1871 *Optants* lists. |
+| **IdRef / ABES French Authority File (`idref.fr/Sru/Solr`)** | `VERIFIED` (Live HTTP 200) | French national academic/library person authority index via `idref-authorities`. Returns exact life dates, professions, `PPN` URL, AND direct **BnF ARK (`catalogue.bnf.fr/ark:/12148/...`)** and **VIAF** cross-IDs! | Treat authority dates as a `B`/`B-` secondary lead until verified against primary *État Civil*. (Direct `data.bnf.fr`/`catalogue.bnf.fr` SRU calls may fail from restricted networks — IdRef bridges straight to BnF ARKs cleanly!) |
+| **Metropolitan France & Overseas (*ANOM*)** | `DOCUMENTED` | Free **Archives Départementales (AD)** portals: *État Civil* (20 Sep 1792+), *Tables Décennales* (1802+), *BMS* parish registers (pre-1792, Ordonnance de Villers-Cotterêts 1539 / Code Louis 1667), *Recensements* (1836–1936, incl. **Archives de Paris** indexed 1926–1936 censuses), *Registres Matricules Militaires* (1 R, age 20–46 via *Grand Mémorial*), **Léonore** (*Légion d'honneur* files), **Mémoire des Hommes** (WWI/WWII), *Tables des successions et absences* (3 Q), *Hypothèques*, municipal *Convois funèbres* (e.g., Lyon), Notaries (3 E), and **ANOM** (Algeria 1830–1962, DOM-TOM, Pondicherry, Indochina, *Bagne*). | **Paris (`75`):** 1871 fire destroyed pre-1860 *État Civil* — check *Actes reconstitués* & *Minutier Central*. **Alsace-Moselle (`57/67/68`):** 1871–1918 *Standesamt* acts are in **German** (often Kurrent script); check 1871 *Optants* lists. Note: *Léonore* (Angular SPA), *Mémoire des Hommes* (TLS quirks), and *FranceArchives* (JS redirect) are browser/manual portals rather than headless JSON APIs. |
 | **Belgium (Wallonia, Flanders & Brussels)** | `DOCUMENTED` | **Rijksarchief / Archives de l'État en Belgique** (`agatha.arch.be`, free account for scans): French-introduced *État Civil* (1796+) + *Tables Décennales*, pre-1796 Latin parish books, and **1846+ *Registres de population / Bevolkingsregisters*** (continuous household move-in/move-out tracking!). Cross-check border areas via `OpenArchieven.nl`. | **1796–1805 Republican Calendar** used in Belgian departments (*Dyle, Escaut, Jemappes, Lys, Ourthe, Sambre-et-Meuse*). Watch **1839 partition** of Luxembourg/Limburg and French vs. Dutch language shifts in Flanders. |
 | **Quebec & Acadia** | `DOCUMENTED` | **BAnQ Numérique** (`numerique.banq.qc.ca`, free civil/notarial/census), **PRDH-IGD** (reconstituted St. Lawrence Valley 1621–1849), **Collection Drouin** (1621–1967), and **CEA Moncton / Stephen A. White** for Acadia & 1755 *Grand Dérangement* (Louisiana, France — *Belle-Île-en-Mer, Poitou, Nantes, La Rochelle*, *Miquelon*). | **Quebec *dit* Names Firewall:** Pioneers & Carignan-Salières soldiers bore aliases (`Roy dit Desjardins`, `Gauthier dit Landreville`). Later branches dropped half — **always search BOTH halves** and pull notarial *contrats de mariage*! |
 | **Switzerland (Romandy)** | `DOCUMENTED` | Cantonal archives (*Archives d'État de Genève*, *Archives cantonales vaudoises*, Valais, Fribourg, Neuchâtel, Jura) + *Registres des familles* + Swiss Surname Register (*Répertoire des noms de famille suisses*). | **Bourgeoisie (*Lieu d'origine* / *Heimatort*) Principle:** Records track ancestral **commune d'origine**, NOT birthplace! Extract `originaire de [commune]` before searching cantonal registers. Geneva (`Dept du Léman`) used the Republican Calendar 1798–1805. |
@@ -67,18 +72,20 @@ uv run scripts/francophone_cli.py route-francophone \
 
 ---
 
-## High-Yield French Shortcuts: *Mentions Marginales*, *Tables Décennales* & *Matricules*
+## High-Yield French Shortcuts: *Mentions Marginales*, *Tables Décennales*, *Matricules* & *Généalogie Successorale*
 
 1. ***Tables Décennales* (1802 / An XI onward):** Before browsing hundreds of pages of annual *État Civil* books, open the commune's 10-year alphabetical index (*Naissances, Mariages, Décès*). It gives the **exact date** of the act so you jump straight to the entry.
 2. ***Mentions Marginales* (Built-in Forward Pointers on Birth Acts):**
    - **Since 17 August 1897:** Marriages (date, place, spouse) are annotated in the margin of each spouse's **birth certificate**.
    - **Since 29 March 1945:** Death date and death commune are annotated in the margin of the **birth certificate** (and divorce/PACS/adoption decrees are similarly annotated).
    - **Workflow:** Find one birth date via `insee-deaths` → request the *acte de naissance intégral* → harvest spouse, parents, and marriage date/place in a single document!
-3. ***Registres Matricules Militaires* (Series `1 R` / `R`, classes ~1867–1940):**
-   - Every 20-year-old French male was registered in his canton's military roll and tracked until age 46.
-   - A single *fiche matricule* records **parents' names, occupation, literacy, height/eye/hair/scars, WWI/colonial service**, AND **every change of residence for 26 years** — solving "vanished brother" brick walls across France or abroad.
-4. ***Recensements de Population* (1836–1936):** Quinquennial household censuses (every 5 years except `1872` instead of `1871`, and `1916` skipped during WWI). From **1921–1936**, they frequently list exact birthplace and foreign nationality.
-5. ***Tables des successions et absences* (Series `3 Q`):** Fiscal estate indexes recording every deceased resident (even modest estates) with spouse, heirs, and residence — vital for bridging missing *État Civil* or locating where an adult child moved!
+3. ***Registres Matricules Militaires* (Series `1 R` / `R`, classes ~1867–1940) & National Military/Honor Portals:**
+   - Every 20-year-old French male was registered in his canton's military roll and tracked until age 46 — recording **parents' names, occupation, physical description, WWI/colonial service**, AND **every change of residence for 26 years**.
+   - Pair with **Mémoire des Hommes** (WWI *Morts pour la France*, WWII, Napoleonic officers) and **Base Léonore** (*Légion d'honneur* dossiers often include original *extraits de naissance* and signatures!).
+4. ***Recensements de Population* (1836–1936):** Quinquennial household censuses (every 5 years except `1872` instead of `1871`, and `1916` skipped during WWI). From **1921–1936**, they frequently list exact birthplace and foreign nationality (**Archives de Paris** provides indexed 1926, 1931, and 1936 Parisian censuses online!).
+5. ***Tables des successions et absences* (Series `3 Q`), *Hypothèques*, *Convois funèbres* & *Généalogie successorale*:**
+   - Fiscal estate indexes (**Series `3 Q`**), land-mortgage registers (***Hypothèques***), and municipal burial/funeral convoy ledgers (***Convois funèbres***, e.g., Archives municipales de Lyon) trace heirs, married daughters, and street addresses even when civil certificates are restricted.
+   - For intestate heir share estimation under French Civil Code art. 731–758-5 (*représentation par souches*, *fente successorale*) and mandatory **Heir-Contact Ethics & *Contrat de révélation* Anti-Scam** guardrails, pair with `land-probate-and-fan-club-archaeology/scripts/land_probate_cli.py heir-devolution` (indicative genealogical scoping only — a licensed *notaire* validates legal devolution; French civil-status privacy windows are **75 years** for births/marriages with full filiation and **0 years** for deaths).
 
 ---
 
