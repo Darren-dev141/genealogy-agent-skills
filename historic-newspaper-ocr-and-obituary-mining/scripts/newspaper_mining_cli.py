@@ -769,7 +769,176 @@ def extract_obituary_clues(text: str, publication_date: str = '') -> dict:
     }
 
 
+def search_loc_chronam(
+    query: str,
+    state: str = '',
+    year_min: str = '',
+    year_max: str = '',
+    limit: int = 8,
+    fetch_snippets: bool = True,
+    download_crops_dir: str = '',
+    max_downloads: int = 3,
+) -> dict:
+    """LIVE search Library of Congress Chronicling America (20M+ US historic newspaper pages 1756-1963)
+    with word-coordinate OCR snippet reconstruction & pinpoint IIIF article-crop JPEG download."""
+    import hashlib
+
+    lim = max(1, min(int(limit), 25))
+    params: list[tuple[str, str]] = [
+        ('fo', 'json'),
+        ('c', str(lim)),
+        ('q', query.strip()),
+    ]
+    if state.strip():
+        params.append(('fa', f'location_state:{state.strip().lower()}'))
+    if year_min.strip() and year_max.strip():
+        params.append(('dates', f'{year_min.strip()}/{year_max.strip()}'))
+    elif year_min.strip():
+        params.append(('dates', f'{year_min.strip()}/1963'))
+    elif year_max.strip():
+        params.append(('dates', f'1756/{year_max.strip()}'))
+
+    url = 'https://www.loc.gov/collections/chronicling-america/?' + urllib_parse.urlencode(params)
+    payload = json.loads(rate_limited_get_bytes(url, timeout=40).decode('utf-8', errors='replace'))
+    raw_results = payload.get('results') or []
+    total = (payload.get('pagination') or {}).get('of', len(raw_results))
+    needle_tokens = [tok.lower() for tok in re.findall(r'[A-Za-z0-9]{3,}', query)]
+
+    hits = []
+    downloaded = []
+    for r in raw_results[:lim]:
+        img_urls = r.get('image_url') or []
+        iiif_base = None
+        word_coords_url = None
+        for u in img_urls:
+            us = str(u)
+            if 'tile.loc.gov/image-services/iiif/' in us and iiif_base is None:
+                iiif_base = us.split('/full/')[0]
+            if 'word-coordinates-service' in us and word_coords_url is None:
+                word_coords_url = us
+
+        rec: dict = {
+            'title': r.get('title'),
+            'date': r.get('date'),
+            'states': r.get('location_state') or [],
+            'cities': r.get('location_city') or [],
+            'page_url': r.get('url'),
+            'iiif_base_url': iiif_base,
+            'full_page_iiif_url': f'{iiif_base}/full/1600,/0/default.jpg' if iiif_base else None,
+            'word_coordinates_url': word_coords_url,
+            'ocr_snippets': [],
+            'crop_urls': [],
+            'epistemic_tag': 'CLUE_NEEDS_PRIMARY_VERIFICATION',
+        }
+
+        if fetch_snippets and word_coords_url:
+            try:
+                wc_json = json.loads(rate_limited_get_bytes(word_coords_url, timeout=25).decode('utf-8', errors='replace'))
+                if isinstance(wc_json, dict) and wc_json:
+                    _, wc_body = next(iter(wc_json.items()))
+                    coords = wc_body.get('coords') or {}
+                    W = float(wc_body.get('width') or 0)
+                    H = float(wc_body.get('height') or 0)
+                    all_words = []
+                    for t, occs in coords.items():
+                        for o in occs:
+                            pos = o.get('position') or [0, 0]
+                            all_words.append((pos[0], pos[1], str(o.get('term', t)), o.get('coordinates')))
+                    all_words.sort(key=lambda x: (x[0], x[1]))
+
+                    for idx, (col_i, pos_i, w_txt, box) in enumerate(all_words):
+                        wl = w_txt.lower()
+                        if any(nt in wl for nt in needle_tokens):
+                            snip = ' '.join(x[2] for x in all_words[max(0, idx - 18):idx + 24])
+                            crop_u = None
+                            if iiif_base and box and len(box) == 4 and W > 0 and H > 0:
+                                bx, by, bw, bh = [float(v) for v in box]
+                                px = max(0.0, (bx / W) * 100.0 - 8.0)
+                                py = max(0.0, (by / H) * 100.0 - 4.0)
+                                pw = min(100.0 - px, (bw / W) * 100.0 + 18.0)
+                                ph = min(100.0 - py, (bh / H) * 100.0 + 10.0)
+                                crop_u = f'{iiif_base}/pct:{px:.2f},{py:.2f},{pw:.2f},{ph:.2f}/full/0/default.jpg'
+                                rec['crop_urls'].append(crop_u)
+                            rec['ocr_snippets'].append({
+                                'matched_word': w_txt,
+                                'column': col_i,
+                                'snippet': snip,
+                                'iiif_article_crop_url': crop_u,
+                            })
+                            if len(rec['ocr_snippets']) >= 3:
+                                break
+
+                    if download_crops_dir and rec['crop_urls'] and len(downloaded) < max_downloads:
+                        cu = rec['crop_urls'][0]
+                        blob = rate_limited_get_bytes(cu, timeout=30)
+                        if blob.startswith(b'\xff\xd8\xff'):
+                            safe_fn = re.sub(r'[^A-Za-z0-9_-]+', '_', f"{rec.get('date') or 'nodate'}_{len(downloaded)+1}").strip('_')
+                            os.makedirs(download_crops_dir, exist_ok=True)
+                            dest = os.path.join(download_crops_dir, f'LOC_ChronAm_Crop_{safe_fn}.jpg')
+                            with open(dest, 'wb') as fh:
+                                fh.write(blob)
+                            art = {'url': cu, 'saved_to': dest, 'bytes': len(blob), 'sha256': hashlib.sha256(blob).hexdigest()}
+                            rec['downloaded_crop'] = art
+                            downloaded.append(art)
+            except Exception as exc:
+                rec['snippet_warning'] = str(exc)
+
+        hits.append(rec)
+
+    return {
+        'tool': 'loc-chronam',
+        'status': 'LIVE_API_VERIFIED',
+        'archive': 'Library of Congress — Chronicling America (1756-1963, 20M+ US historic newspaper pages)',
+        'api_endpoint': url,
+        'query': query,
+        'state_filter': state or None,
+        'total_hits': total,
+        'returned_count': len(hits),
+        'downloaded_crop_count': len(downloaded),
+        'results': hits,
+        'note': (
+            'Free official US government newspaper API replacing retired chroniclingamerica.loc.gov endpoints. '
+            'Each hit provides reconstructed word-coordinate OCR context AND a pinpoint IIIF article crop URL ready for visual/VLM verification.'
+        ),
+    }
+
+
+def search_ohio_memory_news(query: str, limit: int = 10) -> dict:
+    """LIVE search Ohio Memory CONTENTdm JSON API (204 collections incl. 20+ historic Ohio newspapers & Civil War items)."""
+    lim = max(1, min(int(limit), 50))
+    dm_q = f'dmQuery/all/CISOSEARCHALL^{query.strip()}^all^and/title!date!subjec/title/{lim}/1/0/0/0/0/json'
+    url = 'https://ohiomemory.org/digital/bl/dmwebservices/index.php?q=' + urllib_parse.quote(dm_q, safe='/!^')
+    payload = json.loads(rate_limited_get_bytes(url, timeout=25).decode('utf-8', errors='replace'))
+    recs = []
+    for r in (payload.get('records') or [])[:lim]:
+        col = str(r.get('collection') or '').lstrip('/')
+        ptr = r.get('pointer')
+        recs.append({
+            'collection': col,
+            'pointer': ptr,
+            'title': r.get('title'),
+            'date': r.get('date') or None,
+            'subject': r.get('subjec') or None,
+            'item_url': f'https://ohiomemory.org/digital/collection/{col}/id/{ptr}' if col and ptr is not None else None,
+            'iiif_image_url': f'https://ohiomemory.org/digital/iiif/{col}/{ptr}/full/full/0/default.jpg' if col and ptr is not None else None,
+            'epistemic_tag': 'CLUE_NEEDS_PRIMARY_VERIFICATION',
+        })
+    return {
+        'tool': 'ohio-memory-news',
+        'status': 'LIVE_API_VERIFIED',
+        'archive': 'Ohio Memory (Ohio History Connection & State Library of Ohio — 204 collections)',
+        'api_endpoint': url,
+        'query': query,
+        'total_hits': (payload.get('pager') or {}).get('total', len(recs)),
+        'returned_count': len(recs),
+        'results': recs,
+    }
+
+
 def write_output(data: dict, output_path: str) -> None:
+    if not output_path:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return
     parent = os.path.dirname(os.path.abspath(output_path))
     if parent:
         os.makedirs(parent, exist_ok=True)
@@ -848,6 +1017,24 @@ def main() -> None:
     p_ext.add_argument('--publication-date', default='', help='Optional masthead publication date YYYY-MM-DD')
     p_ext.add_argument('--output', required=True, help='Output JSON file path')
 
+    # 8. loc-chronam (LIVE Library of Congress Chronicling America 1756-1963 + OCR Snippets + IIIF Article Crops!)
+    p_loc = sub.add_parser('loc-chronam', help='LIVE search Library of Congress Chronicling America (20M+ US newspaper pages, OCR snippets & IIIF crops)')
+    p_loc.add_argument('--query', required=True, help='Search query (surname, full name, town)')
+    p_loc.add_argument('--state', default='', help='Optional full US state name (e.g., pennsylvania, new york, michigan)')
+    p_loc.add_argument('--year-min', default='', help='Optional start year YYYY')
+    p_loc.add_argument('--year-max', default='', help='Optional end year YYYY')
+    p_loc.add_argument('--limit', type=int, default=5, help='Maximum pages to return (default: 5)')
+    p_loc.add_argument('--no-snippets', action='store_true', help='Skip tile.loc.gov word-coordinates OCR snippet & crop calculation')
+    p_loc.add_argument('--download-crops', default='', help='Optional directory to download pinpoint IIIF article crop JPEGs')
+    p_loc.add_argument('--max-downloads', type=int, default=3, help='Max cropped JPEGs to download (default: 3)')
+    p_loc.add_argument('--output', default='', help='Optional output JSON path (stdout if omitted)')
+
+    # 9. ohio-memory-news (LIVE Ohio Memory 204 open collections incl. Ohio newspapers)
+    p_oh = sub.add_parser('ohio-memory-news', help='LIVE search Ohio Memory CONTENTdm (204 collections incl. 20+ historic Ohio newspapers + IIIF scans)')
+    p_oh.add_argument('--query', required=True, help='Surname or keyword')
+    p_oh.add_argument('--limit', type=int, default=10, help='Maximum records (default: 10)')
+    p_oh.add_argument('--output', default='', help='Optional output JSON path (stdout if omitted)')
+
     args = parser.parse_args()
     try:
         if args.command == 'nb-no-newspapers':
@@ -877,6 +1064,19 @@ def main() -> None:
             else:
                 raw_text = args.text
             data = extract_obituary_clues(raw_text, args.publication_date)
+        elif args.command == 'loc-chronam':
+            data = search_loc_chronam(
+                args.query,
+                args.state,
+                args.year_min,
+                args.year_max,
+                args.limit,
+                not args.no_snippets,
+                args.download_crops,
+                args.max_downloads,
+            )
+        elif args.command == 'ohio-memory-news':
+            data = search_ohio_memory_news(args.query, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)

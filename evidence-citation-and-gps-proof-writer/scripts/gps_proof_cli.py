@@ -147,6 +147,16 @@ KNOWN_PROVIDERS = {
     'matricula': 'Matricula Online',
     'archive.org': 'Internet Archive',
     'internet archive': 'Internet Archive',
+    'banq': 'Bibliothèque et Archives nationales du Québec (BAnQ)',
+    'genealogiequebec': 'GénéalogieQuébec (Institut généalogique Drouin)',
+    'prdh': 'PRDH-IGD (Université de Montréal)',
+    'bms2000': 'BMS2000 (Sociétés de généalogie du Québec)',
+    'fichierorigine': 'Fichier Origine (FQSG)',
+    'chronicling america': 'Library of Congress Chronicling America',
+    'loc.gov': 'Library of Congress',
+    'reclaim the records': 'Reclaim The Records (Internet Archive)',
+    'georgiaarchives': 'Georgia Archives Virtual Vault',
+    'sos.mo.gov': 'Missouri State Archives (Missouri Digital Heritage)',
 }
 
 USER_TREE_PATTERNS = [
@@ -154,13 +164,21 @@ USER_TREE_PATTERNS = [
     re.compile(r'ancestry\.[a-z.]+/trees', re.I),
     re.compile(r'geni\.com', re.I),
     re.compile(r'myheritage\.[a-z.]+/site-family-tree', re.I),
+    re.compile(r'myheritage\s+smart\s+match', re.I),
     re.compile(r'familysearch\.org/tree', re.I),
     re.compile(r'wikitree\.com', re.I),
+    re.compile(r'\bwikitree\b', re.I),
+    re.compile(r'nosorigines\.qc\.ca', re.I),
+    re.compile(r'\bnos\s*origines\b', re.I),
+    re.compile(r'geneanet\.org', re.I),
+    re.compile(r'\bgeneanet\s+(?:family\s+)?tree\b', re.I),
+    re.compile(r'\brootsweb\s+worldconnect\b', re.I),
     re.compile(r'\bancestry family trees?\b', re.I),
     re.compile(r'\bpublic member trees?\b', re.I),
     re.compile(r'\bgeni world family tree\b', re.I),
     re.compile(r'\bmyheritage family trees?\b', re.I),
     re.compile(r'\bfamilysearch family tree\b', re.I),
+    re.compile(r'\bfilae\s+(?:family\s+)?tree\b', re.I),
 ]
 
 PII_PATTERNS = [
@@ -1777,6 +1795,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_vp.add_argument('--current-year', type=int, default=2026, help='Reference year for 110-year unmasked living rule (default 2026)')
     p_vp.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
 
+    # 9. gedcom-diff-review (Continuous GEDCOM Diff, Citation/Acte-Original Regression Gate & Two-Tier Agent Review Brief)
+    p_gd = sub.add_parser(
+        'gedcom-diff-review',
+        help='Diff two GEDCOM snapshots to catch dropped SOURs, secondary-tree-only additions, bio/privacy regressions, and generate Two-Tier (Hygiene + Deep Directional) review briefs',
+    )
+    p_gd.add_argument('--old', default='', help='Path to baseline/previous GEDCOM (.ged) file')
+    p_gd.add_argument('--new', default='', help='Path to updated/candidate GEDCOM (.ged) file')
+    p_gd.add_argument('--demo', action='store_true', help='Run built-in synthetic v1->v2 GEDCOM diff demonstrating all regression gates')
+    p_gd.add_argument('--current-year', type=int, default=2026, help='Reference year for 110-year living-privacy regression check (default 2026)')
+    p_gd.add_argument('--output', default='', help='Optional UTF-8 JSON output file path')
+
     return parser
 
 
@@ -2120,6 +2149,415 @@ def cmd_collision_risk(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+DEMO_DIFF_OLD = """0 HEAD
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @S1@ SOUR
+1 TITL Missouri State Archives Death Certificate #29268 (1955)
+0 @I1@ INDI
+1 NAME Joseph /Tremblay/
+1 SEX M
+1 BIRT
+2 DATE 14 MAY 1872
+2 PLAC Baie-Saint-Paul, Charlevoix, Quebec
+1 DEAT
+2 DATE 10 NOV 1941
+2 PLAC Quebec City, Quebec
+1 SOUR @S1@
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Marie /Bouchard/
+1 SEX F
+1 BIRT
+2 DATE 3 FEB 1875
+2 PLAC Les Eboulements, Quebec
+1 DEAT
+2 DATE 1952
+1 SOUR @S1@
+1 FAMS @F1@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 MARR
+2 DATE 1894
+1 SOUR @S1@
+0 TRLR
+"""
+
+DEMO_DIFF_NEW = """0 HEAD
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @S1@ SOUR
+1 TITL Missouri State Archives Death Certificate #29268 (1955)
+0 @S2@ SOUR
+1 TITL NosOrigines.qc.ca user tree profile #123456
+0 @S3@ SOUR
+1 TITL Registre paroissial Saint-Pierre-et-Saint-Paul de Baie-Saint-Paul, Acte original B.14 (1845), BAnQ
+0 @I1@ INDI
+1 NAME Joseph /Tremblay/
+1 SEX M
+1 BIRT
+2 DATE 14 MAY 1872
+2 PLAC Baie-Saint-Paul, Charlevoix, Quebec
+1 DEAT
+2 DATE 10 NOV 1941
+2 PLAC Quebec City, Quebec
+1 FAMS @F1@
+1 FAMC @F2@
+0 @I2@ INDI
+1 NAME Marie /Bouchard/
+1 SEX F
+1 BIRT
+2 DATE 3 FEB 1875
+2 PLAC Les Eboulements, Quebec
+1 DEAT
+2 DATE 1952
+1 SOUR @S1@
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Pierre /Tremblay/
+1 SEX M
+1 BIRT
+2 DATE 1845
+2 PLAC Baie-Saint-Paul, Quebec
+1 DEAT
+2 DATE 1918
+1 SOUR @S3@
+1 FAMS @F2@
+0 @I4@ INDI
+1 NAME Adele /Gagnon/
+1 SEX F
+1 BIRT
+2 DATE 1848
+1 DEAT
+2 DATE 1842
+1 SOUR @S2@
+1 FAMS @F2@
+0 @I5@ INDI
+1 NAME Sophie /Tremblay/
+1 SEX F
+1 BIRT
+2 DATE 12 AUG 1995
+2 PLAC Montreal, Quebec
+1 FAMC @F1@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I5@
+1 MARR
+2 DATE 1894
+1 SOUR @S1@
+0 @F2@ FAM
+1 HUSB @I3@
+1 WIFE @I4@
+1 CHIL @I1@
+0 TRLR
+"""
+
+
+def _snapshot_gedcom(raw_text: str, current_year: int) -> dict[str, Any]:
+    roots, _ = parse_gedcom_records(raw_text)
+    cutoff = current_year - 110
+    sour_map: dict[str, dict[str, Any]] = {}
+    indis: dict[str, dict[str, Any]] = {}
+    fams: dict[str, dict[str, Any]] = {}
+
+    for rec in roots:
+        if rec.tag == 'SOUR' and rec.xref:
+            titl = rec.first_child('TITL')
+            auth = rec.first_child('AUTH')
+            publ = rec.first_child('PUBL')
+            www = rec.first_child('WWW') or rec.first_child('URL')
+            combined = ' | '.join(
+                p for p in (
+                    titl.full_text() if titl else '',
+                    auth.full_text() if auth else '',
+                    publ.full_text() if publ else '',
+                    www.full_text() if www else '',
+                    rec.value,
+                )
+                if p
+            )
+            sour_map[rec.xref] = {
+                'title': titl.full_text() if titl else rec.value,
+                'combined': combined,
+                'is_user_tree': any(pat.search(combined) for pat in USER_TREE_PATTERNS),
+            }
+        elif rec.tag == 'INDI' and rec.xref:
+            nm_node = rec.first_child('NAME')
+            nm = re.sub(r'\s+', ' ', (nm_node.full_text().replace('/', '') if nm_node else 'Unknown')).strip() or 'Unknown'
+            birt = _extract_event(rec, 'BIRT')
+            deat = _extract_event(rec, 'DEAT')
+            sours = _collect_all_sours(rec)
+            resolved = []
+            user_tree_only = bool(sours)
+            for s in sours:
+                if s in sour_map:
+                    resolved.append(sour_map[s]['title'] or s)
+                    if not sour_map[s]['is_user_tree']:
+                        user_tree_only = False
+                else:
+                    resolved.append(s)
+                    if not any(pat.search(s) for pat in USER_TREE_PATTERNS):
+                        user_tree_only = False
+            indis[rec.xref] = {
+                'xref': rec.xref,
+                'name': nm,
+                'birt_raw': birt['date_raw'] if birt else '',
+                'birt_place': birt['place'] if birt else '',
+                'birt_date': birt['date'] if birt else None,
+                'deat_present': bool(deat),
+                'deat_raw': deat['date_raw'] if deat else '',
+                'deat_place': deat['place'] if deat else '',
+                'deat_date': deat['date'] if deat else None,
+                'sources': sours,
+                'resolved_sources': resolved,
+                'source_count': len(sours),
+                'user_tree_only': user_tree_only,
+            }
+        elif rec.tag == 'FAM' and rec.xref:
+            husb_n = rec.first_child('HUSB')
+            wife_n = rec.first_child('WIFE')
+            marr = _extract_event(rec, 'MARR')
+            sours = _collect_all_sours(rec)
+            fams[rec.xref] = {
+                'xref': rec.xref,
+                'husb': husb_n.full_text() if husb_n else '',
+                'wife': wife_n.full_text() if wife_n else '',
+                'chil': sorted(c.full_text() for c in rec.all_children('CHIL')),
+                'marr_raw': marr['date_raw'] if marr else '',
+                'sources': sours,
+                'source_count': len(sours),
+            }
+
+    # Biological anomalies & living-privacy leaks
+    bio_keys: dict[tuple[str, str], dict[str, Any]] = {}
+    privacy_keys: dict[str, dict[str, Any]] = {}
+    for xref, ind in indis.items():
+        bd = ind['birt_date']
+        dd = ind['deat_date']
+        if bd and dd:
+            if _compare_dates(dd, bd) == 'BEFORE':
+                bio_keys[(xref, 'DEATH_BEFORE_BIRTH')] = {
+                    'xref': xref, 'name': ind['name'], 'type': 'DEATH_BEFORE_BIRTH',
+                    'detail': f'Death ({ind["deat_raw"]}) precedes birth ({ind["birt_raw"]}).',
+                }
+            elif dd['year'] - bd['year'] > 115:
+                bio_keys[(xref, 'LIFESPAN_OVER_115')] = {
+                    'xref': xref, 'name': ind['name'], 'type': 'LIFESPAN_OVER_115',
+                    'detail': f'Implied lifespan {dd["year"] - bd["year"]} yrs exceeds 115.',
+                }
+        is_masked = bool(re.search(r'(living\s+private|vivant\s+priv)', ind['name'], re.I))
+        if not is_masked and not ind['deat_present'] and bd and bd['year'] >= cutoff:
+            privacy_keys[xref] = {
+                'xref': xref, 'name': ind['name'], 'birth_year': bd['year'],
+                'detail': f'Born {bd["year"]} (>= {cutoff} 110-yr cutoff) with no DEAT tag and unmasked name.',
+            }
+
+    for fx, fam in fams.items():
+        for cx in fam['chil']:
+            child = indis.get(cx)
+            if not child or not child['birt_date']:
+                continue
+            for role, px in (('Father', fam['husb']), ('Mother', fam['wife'])):
+                par = indis.get(px)
+                if par and par['birt_date'] and _compare_dates(child['birt_date'], par['birt_date']) == 'BEFORE':
+                    bio_keys[(cx, f'CHILD_BEFORE_{role.upper()}')] = {
+                        'xref': cx, 'parent_xref': px, 'name': child['name'],
+                        'type': f'CHILD_BORN_BEFORE_{role.upper()}',
+                        'detail': f'Child ({child["birt_raw"]}) born before {role} {par["name"]} ({par["birt_raw"]}).',
+                    }
+
+    return {'indis': indis, 'fams': fams, 'bio': bio_keys, 'privacy': privacy_keys}
+
+
+def cmd_gedcom_diff_review(args: argparse.Namespace) -> dict[str, Any]:
+    if args.demo:
+        old_raw = DEMO_DIFF_OLD
+        new_raw = DEMO_DIFF_NEW
+        old_label = 'SYNTHETIC_DEMO_V1'
+        new_label = 'SYNTHETIC_DEMO_V2'
+    else:
+        if not args.old or not args.new:
+            raise ValueError('Provide both --old <prev.ged> and --new <curr.ged>, or pass --demo.')
+        old_raw = open(args.old, encoding='utf-8-sig', errors='replace').read()
+        new_raw = open(args.new, encoding='utf-8-sig', errors='replace').read()
+        old_label = args.old
+        new_label = args.new
+
+    cur_yr = int(args.current_year)
+    s_old = _snapshot_gedcom(old_raw, cur_yr)
+    s_new = _snapshot_gedcom(new_raw, cur_yr)
+
+    old_ids = set(s_old['indis'].keys())
+    new_ids = set(s_new['indis'].keys())
+
+    added_indis = []
+    removed_indis = []
+    modified_indis = []
+    dropped_source_regressions = []
+    unsourced_new_additions = []
+    secondary_tree_only_regressions = []
+
+    for x in sorted(new_ids - old_ids):
+        rec = s_new['indis'][x]
+        added_indis.append({'xref': x, 'name': rec['name'], 'birt': rec['birt_raw'], 'deat': rec['deat_raw'], 'source_count': rec['source_count']})
+        if rec['source_count'] == 0:
+            unsourced_new_additions.append({
+                'xref': x, 'name': rec['name'],
+                'detail': 'Newly added individual has ZERO GEDCOM SOUR citations.',
+            })
+        elif rec['user_tree_only']:
+            secondary_tree_only_regressions.append({
+                'xref': x, 'name': rec['name'], 'sources': rec['resolved_sources'],
+                'detail': 'ORIGINAL ACT GATE: Newly added individual is cited SOLELY to a secondary/crowdsourced tree (NosOrigines/WikiTree/Ancestry Tree/etc.); consult the original act (acte original) before upgrading beyond Grade C/D!',
+            })
+
+    for x in sorted(old_ids - new_ids):
+        rec = s_old['indis'][x]
+        removed_indis.append({'xref': x, 'name': rec['name']})
+
+    for x in sorted(old_ids & new_ids):
+        o = s_old['indis'][x]
+        n = s_new['indis'][x]
+        changes = {}
+        for fld in ('name', 'birt_raw', 'birt_place', 'deat_raw', 'deat_place', 'source_count'):
+            if o[fld] != n[fld]:
+                changes[fld] = {'old': o[fld], 'new': n[fld]}
+        if changes:
+            modified_indis.append({'xref': x, 'name': n['name'], 'changes': changes})
+        if n['source_count'] < o['source_count']:
+            dropped_source_regressions.append({
+                'xref': x, 'name': n['name'],
+                'old_source_count': o['source_count'], 'new_source_count': n['source_count'],
+                'detail': f'CITATION REGRESSION: {n["name"]} ({x}) LOST {o["source_count"] - n["source_count"]} SOUR citation(s)!',
+            })
+        if n['user_tree_only'] and not o['user_tree_only']:
+            secondary_tree_only_regressions.append({
+                'xref': x, 'name': n['name'], 'sources': n['resolved_sources'],
+                'detail': 'ORIGINAL ACT GATE: Citation regressed to secondary/crowdsourced tree only!',
+            })
+
+    # Family edge diffs & new unsourced parent->child bottlenecks
+    old_fams, new_fams = s_old['fams'], s_new['fams']
+    added_fams = sorted(set(new_fams) - set(old_fams))
+    removed_fams = sorted(set(old_fams) - set(new_fams))
+    new_unsourced_family_links = []
+    for fx in added_fams:
+        f = new_fams[fx]
+        if f['source_count'] == 0:
+            new_unsourced_family_links.append({
+                'family_xref': fx,
+                'parents': [p for p in (f['husb'], f['wife']) if p],
+                'children': f['chil'],
+                'detail': f'Newly added FAM {fx} links parents->children with ZERO family SOUR citations.',
+            })
+    for fx in sorted(set(old_fams) & set(new_fams)):
+        if new_fams[fx]['source_count'] < old_fams[fx]['source_count']:
+            dropped_source_regressions.append({
+                'family_xref': fx,
+                'old_source_count': old_fams[fx]['source_count'],
+                'new_source_count': new_fams[fx]['source_count'],
+                'detail': f'CITATION REGRESSION: FAM {fx} lost SOUR citation(s).',
+            })
+
+    new_bio_regressions = [v for k, v in s_new['bio'].items() if k not in s_old['bio']]
+    resolved_bio_fixes = [v for k, v in s_old['bio'].items() if k not in s_new['bio']]
+    new_privacy_regressions = [v for k, v in s_new['privacy'].items() if k not in s_old['privacy']]
+
+    critical_count = len(dropped_source_regressions) + len(new_bio_regressions) + len(new_privacy_regressions)
+    warn_count = len(unsourced_new_additions) + len(secondary_tree_only_regressions) + len(new_unsourced_family_links)
+    if critical_count > 0:
+        gate_status = 'FAIL_CRITICAL_REGRESSIONS'
+    elif warn_count > 0:
+        gate_status = 'WARN_UNVERIFIED_OR_SECONDARY_ADDITIONS'
+    else:
+        gate_status = 'PASS_CLEAN_GPS_DIFF'
+
+    # Build Two-Tier Agent Review Brief (Sonnet/Flash Hygiene + Opus/Pro Directional Strategy)
+    tier1_hygiene = []
+    for item in new_privacy_regressions:
+        tier1_hygiene.append(f"[PRIVACY BLOCKER] Mask or verify death for {item['name']} ({item['xref']}): {item['detail']}")
+    for item in new_bio_regressions:
+        tier1_hygiene.append(f"[BIO BLOCKER] Fix impossible chronology on {item['name']} ({item['xref']}): {item['detail']}")
+    for item in dropped_source_regressions:
+        tier1_hygiene.append(f"[CITATION REGRESSION] Restore dropped SOUR tag(s): {item['detail']}")
+    for item in secondary_tree_only_regressions:
+        tier1_hygiene.append(f"[ACTE ORIGINAL GATE] Replace secondary-tree-only citation on {item['name']} ({item['xref']}) ({', '.join(item['sources'])}) with primary original act image.")
+    for item in unsourced_new_additions:
+        tier1_hygiene.append(f"[MISSING SOUR] Attach Evidence Explained SOUR record to newly added {item['name']} ({item['xref']}).")
+    if not tier1_hygiene:
+        tier1_hygiene.append('PASS: No hygiene, privacy, chronological, or citation regressions detected in this GEDCOM diff.')
+
+    tier2_directional = []
+    for fl in new_unsourced_family_links:
+        tier2_directional.append(
+            f"Verify parent-child bridge in {fl['family_xref']} (parents={fl['parents']}, children={fl['children']}) "
+            "using TWO independent primary record classes (e.g., original parish baptism/marriage act + census/notarial/probate record)."
+        )
+    for item in secondary_tree_only_regressions:
+        tier2_directional.append(
+            f"Deep Primary Verification Target: {item['name']} ({item['xref']}) currently leans only on {', '.join(item['sources'])}. "
+            "If Quebec/French-Canadian, hand off to human for original acte via FREE BAnQ card (PRDH-IGD) or SGVQ (~$50 CAD/yr -> GénéalogieQuébec/Drouin + BMS2000). "
+            "If US/UK/European, pull official state death/birth cert or parish scan before advancing upstream."
+        )
+    if not tier2_directional:
+        tier2_directional.append('Run `gedcom-bottlenecks` on the updated GEDCOM to select the highest-leverage upstream ancestor for the next deep research cycle.')
+
+    out: dict[str, Any] = {
+        'tool': 'gedcom-diff-review',
+        'status': 'DETERMINISTIC_VERIFIED',
+        'review_gate_status': gate_status,
+        'old_source': old_label,
+        'new_source': new_label,
+        'diff_summary': {
+            'old_individuals': len(old_ids),
+            'new_individuals': len(new_ids),
+            'added_individuals_count': len(added_indis),
+            'removed_individuals_count': len(removed_indis),
+            'modified_individuals_count': len(modified_indis),
+            'added_families_count': len(added_fams),
+            'removed_families_count': len(removed_fams),
+            'critical_regressions_count': critical_count,
+            'unverified_or_secondary_warnings_count': warn_count,
+            'biological_issues_resolved_count': len(resolved_bio_fixes),
+        },
+        'entity_changes': {
+            'added_individuals': added_indis,
+            'removed_individuals': removed_indis,
+            'modified_individuals': modified_indis,
+            'added_families': added_fams,
+            'removed_families': removed_fams,
+        },
+        'regression_gates': {
+            'dropped_source_regressions': dropped_source_regressions,
+            'secondary_tree_only_regressions': secondary_tree_only_regressions,
+            'unsourced_new_additions': unsourced_new_additions,
+            'new_unsourced_family_links': new_unsourced_family_links,
+            'new_biological_regressions': new_bio_regressions,
+            'resolved_biological_fixes': resolved_bio_fixes,
+            'new_privacy_regressions': new_privacy_regressions,
+        },
+        'two_tier_agent_review_brief': {
+            'tier_1_fast_hygiene_review_sonnet_or_flash': tier1_hygiene,
+            'tier_2_deep_directional_strategy_opus_or_pro': tier2_directional,
+            'human_in_the_loop_archive_rule': (
+                'AI agents CANNOT access paywalled or society-gated primary archives (e.g., GénéalogieQuébec/Drouin, BMS2000, '
+                'PRDH-IGD, Ancestry, Newspapers.com, Fold3, or Radware/WAF-protected BAnQ/LAC). When a line needs an original act '
+                'behind a paywall or library card, stop and hand off exact search parameters to the human researcher — never substitute a user tree!'
+            ),
+        },
+    }
+    if args.demo:
+        out['demo_notice'] = (
+            'SYNTHETIC DEMO DIFF — v1->v2 plants 1 primary-sourced addition (@I3@), 1 dropped SOUR regression (@I1@), '
+            '1 NosOrigines-only secondary-tree + death-before-birth error (@I4@), 1 unmasked 1995 living leak (@I5@), and 1 unsourced FAM link (@F2@).'
+        )
+    return out
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
@@ -2140,6 +2578,8 @@ def main() -> None:
             data = cmd_gedcom_bottlenecks(args)
         elif args.command == 'verify-gedcom-privacy':
             data = cmd_verify_gedcom_privacy(args)
+        elif args.command == 'gedcom-diff-review':
+            data = cmd_gedcom_diff_review(args)
         else:
             sys.exit(1)
         exit_code = int(data.pop('_exit_code', 0)) if isinstance(data, dict) else 0

@@ -202,3 +202,20 @@ uv run scripts/paleography_dates_cli.py htr-catalog --language fra --query "pari
 - **Stanford CHURRO (`https://github.com/stanford-oval/Churro`, EMNLP 2025):** 3B open-weight VLM specialized for historical OCR/HTR trained on `Churro-DS` (99,491 pages across 46 historical language clusters).
 - **Kraken + eScriptorium (`https://kraken.re/`):** Open-source HTR engine with best-in-class handling of RTL scripts (Hebrew, Arabic, Syriac), heavy diacritics, Kurrentschrift, and IIIF PAGE/ALTO XML export.
 - **PARESv3 French Historical Parish HTR (`https://zenodo.org/records/15719530`, CC-BY-4.0):** Open ground-truth corpus for French parish registers.
+
+### 3. Batched VLM Handwriting Transcription Manifests (`batch-htr-manifest`)
+Running vision models synchronously one page at a time is expensive and invites free-form hallucination on faded cursive. `batch-htr-manifest` prepares **deduplicated, magic-byte-verified Batch API `.jsonl` manifests** (~50% lower cost via Anthropic Message Batches, OpenAI Batch API / local vLLM-MLX `Qwen3-VL`, or Gemini Batch Mode) with a strict GPS diplomatic-transcription schema:
+```bash
+# Build a ready-to-submit Anthropic Batch JSONL from downloaded Missouri/Georgia certificates & scans
+uv run scripts/paleography_dates_cli.py batch-htr-manifest \
+  --dir /tmp/downloaded_certs --doc-type vital-cert \
+  --format anthropic-batch --jsonl-out /tmp/vital_batch.jsonl --output /tmp/vital_batch_summary.json
+
+# Generate a synthetic demo manifest for parish acts (actes originaux) or local OpenAI-compatible VLMs
+uv run scripts/paleography_dates_cli.py batch-htr-manifest \
+  --demo --doc-type parish-act --format openai-batch --model "Qwen3-VL-235B"
+```
+**Built-In Guardrails:**
+- **Magic-Byte Firewall:** Rejects HTML 403/login error pages silently saved with `.jpg`/`.pdf` extensions and skips 0-byte files before spending a single batch token.
+- **SHA-256 Deduplication:** Never bills twice for duplicate downloaded frames.
+- **Zero-Hallucination Diplomatic Prompt:** Forces every VLM response into structured JSON separating `verbatim_diplomatic_transcription` (marking illegible ink `[illegible]` or `[?best_guess?]`), `uncertain_tokens`, tailored `structured_fields` (`vital-cert`, `parish-act`, `census`, `newspaper`, `probate`, `military`), `paleographic_notes` (marginalia, signatures vs. `X` marks), and `evidence_evaluation` (Primary vs. Secondary fields). **Always treat VLM output as a derivative draft and spot-check uncertain tokens directly on the scan!**

@@ -201,7 +201,19 @@ uv run scripts/gps_proof_cli.py verify-gedcom-privacy \
 ```
 Checks (a) explicit living names anywhere in raw file text, (b) forbidden vital/contact tags (`BIRT`, `DEAT`, `DATE`, `PLAC`, `RESI`, `EMAIL`, `PHON`, `ADDR`, `SSN`, `SEX`) lingering inside `Living /Private/` or `Vivant /Privé/` blocks, and (c) unmasked individuals born `>= current_year - 110` with no `DEAT` tag.
 
-### 3. Two Non-Negotiable Anti-Hallucination Epistemic Rules
+### 3. Continuous GEDCOM Diff Review, Original-Act Gate & Two-Tier Agent Review (`gedcom-diff-review`)
+When maintaining a living GEDCOM tree iteratively across research sessions, diff every candidate update against the previous baseline BEFORE accepting edits:
+```bash
+uv run scripts/gps_proof_cli.py gedcom-diff-review --demo
+uv run scripts/gps_proof_cli.py gedcom-diff-review --old tree_v1.ged --new tree_v2.ged --output /tmp/gedcom_review.json
+```
+Deterministically catches:
+- **Citation Regressions:** Existing `INDI` or `FAM` records that lost `SOUR` tags, or newly added records with zero citations.
+- **Original-Act (*Acte Original*) Firewall:** Newly added or edited individuals cited **solely** to secondary/crowdsourced trees (`NosOrigines`, `WikiTree`, `Ancestry Member Trees`, `MyHeritage Smart Match`, `FamilySearch Tree`, `Geneanet`, `Geni`, `RootsWeb WorldConnect`, `Filae Tree`) without an underlying primary record!
+- **New Biological/Chronological & Living-Privacy Regressions:** Newly introduced impossible dates or unmasked births within the 110-year cutoff.
+- **Two-Tier Agent Review Brief:** Splits output into (a) `tier_1_fast_hygiene_review_sonnet_or_flash` (fast regression/hygiene fixes) and (b) `tier_2_deep_directional_strategy_opus_or_pro` (highest-leverage next primary-source targets + explicit **Human-in-the-Loop Paywalled/Society Archive Handoffs** whenever an original act sits behind GénéalogieQuébec, BMS2000, PRDH-IGD, Ancestry, or state ordering!).
+
+### 4. Two Non-Negotiable Anti-Hallucination Epistemic Rules
 1. **`B-` Unread-Snippet Ceiling:** A search-engine result snippet, Google/archive preview blurb, or index summary whose underlying document/page was **NOT actually opened and read** is strictly capped at **`B-` (unread lead / `C · Possible`)**. NEVER promote an unread snippet to `A` or `B · Probable`, and NEVER cite an unopened URL as if it were examined.
 2. **"Copy, Never Reconstruct" Rule:** When writing names, dates, parishes, arrondissements, or act numbers into a proof argument or tree JSON, **re-read the exact primary-source line at write time** rather than reconstructing from memory or historical plausibility. Plausible context (e.g., substituting a family's known home city when a primary authority note explicitly records *"Paris 8e"*) is one of the sneakiest AI hallucination bugs in genealogy.
 
