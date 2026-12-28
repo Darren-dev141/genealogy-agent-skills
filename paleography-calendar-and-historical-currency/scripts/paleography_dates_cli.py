@@ -20,6 +20,15 @@ Subcommands:
                       automatic UK 1841 age-rounding widening), intersection, & outliers.
   currency-convert    Exact pre-decimal British £/s/d/farthing/guinea/mark arithmetic plus
                       order-of-magnitude historical wage & probate-tier contextualization.
+  feast-day           Exact Gregorian, Orthodox Julian & 1700-1775 German Protestant Easter
+                      + 30+ moveable parish feast dates and marriage-ban windows.
+  htr-catalog         LIVE search of HTR-United (138+ open handwriting ground-truth datasets).
+  batch-htr-manifest  Build deduplicated, magic-byte-verified Batch API JSONL manifests for
+                      historical handwriting transcription with GPS anti-hallucination schemas.
+  blind-htr-prep      Pure-stdlib PNG/JPEG binary metadata stripper (removes PNG text/EXIF
+                      chunks & JPEG APP1-APP13/APP15/COM segments), neutral anonymized copies,
+                      SHA-256 chain-of-custody, zero-hint cross-provider blind review prompt,
+                      and Zero-GenAI non-destructive scan cleanup rules.
 
 100% Python 3.10+ stdlib-only (dependencies = []), UTF-8 JSON output.
 """
@@ -2374,6 +2383,22 @@ def main() -> None:
     p_bhtr.add_argument('--jsonl-out', default='', help='Optional output path to write the ready-to-submit Batch JSONL file')
     p_bhtr.add_argument('--output', default=None, help='Optional UTF-8 JSON summary output file path')
 
+    # 8. blind-htr-prep (Cross-Provider Blind Handwriting Verification + Pure-Stdlib Metadata Stripper)
+    p_bl = sub.add_parser(
+        'blind-htr-prep',
+        help='Strip PNG/JPEG metadata (EXIF/XMP/IPTC/tEXt/COM) & copy to neutral blind filenames for cross-provider unbiased handwriting review',
+    )
+    p_bl.add_argument('--files', nargs='*', default=[], help='One or more local archival scan paths (.png, .jpg, .jpeg)')
+    p_bl.add_argument('--dir', default='', help='Optional directory to scan recursively for .png/.jpg/.jpeg archival scans')
+    p_bl.add_argument('--out-dir', default='', help='Destination folder for neutral anonymized metadata-stripped copies (never overwrites originals)')
+    p_bl.add_argument('--demo', action='store_true', help='Run built-in self-test proving PNG tEXt and JPEG APP1/COM spoilers are stripped cleanly')
+    p_bl.add_argument(
+        '--question',
+        default='Transcribe all handwritten and printed text verbatim, preserving line breaks and marking unreadable letters [illegible].',
+        help='Neutral zero-hint question to attach to the blind cross-provider prompt (MUST NOT include hypothesized surname/date/place!)',
+    )
+    p_bl.add_argument('--output', default=None, help='Optional UTF-8 JSON chain-of-custody report output file path')
+
     args = parser.parse_args()
     try:
         if args.command == 'convert-calendar':
@@ -2390,6 +2415,8 @@ def main() -> None:
             data = cmd_htr_catalog(args)
         elif args.command == 'batch-htr-manifest':
             data = cmd_batch_htr_manifest(args)
+        elif args.command == 'blind-htr-prep':
+            data = cmd_blind_htr_prep(args)
         else:
             raise ValueError(f'Unknown command {args.command}')
         write_output(data, args.output)
@@ -3036,6 +3063,335 @@ def cmd_batch_htr_manifest(args: argparse.Namespace) -> dict[str, Any]:
                 '([illegible] / [?guess?]), proper names, dates, and marginal annotations directly against the original image!'
             ),
         },
+    }
+
+
+# =============================================================================
+# 8. Cross-Provider Blind Handwriting Review (Pure-Stdlib Metadata Stripper)
+# =============================================================================
+
+import hashlib as _blind_hashlib
+import struct as _blind_struct
+import zlib as _blind_zlib
+
+_PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
+# Keep critical pixel/palette chunks + safe color/geometry chunks; strip all text/EXIF/XMP/time/custom chunks.
+_PNG_KEEP_CHUNKS = {
+    b'IHDR', b'PLTE', b'IDAT', b'IEND',
+    b'tRNS', b'gAMA', b'cHRM', b'sRGB', b'pHYs', b'bKGD', b'sBIT',
+}
+
+_JPEG_MARKER_NAMES: dict[int, str] = {
+    0xE1: 'APP1/EXIF_XMP',
+    0xE2: 'APP2/ICC_FPXR',
+    0xE3: 'APP3/META',
+    0xE4: 'APP4',
+    0xE5: 'APP5',
+    0xE6: 'APP6',
+    0xE7: 'APP7',
+    0xE8: 'APP8',
+    0xE9: 'APP9',
+    0xEA: 'APP10',
+    0xEB: 'APP11',
+    0xEC: 'APP12/Ducky',
+    0xED: 'APP13/IPTC_Photoshop',
+    0xEF: 'APP15',
+    0xFE: 'COM/Comment',
+}
+
+
+def _strip_png_metadata(raw: bytes) -> tuple[bytes, list[str]]:
+    """Pure-stdlib RFC 2083 PNG metadata stripper (strips tEXt, iTXt, zTXt, eXIf, tIME, iCCP, etc.)."""
+    if not raw.startswith(_PNG_MAGIC):
+        raise ValueError('Not a valid PNG (bad magic signature)')
+    out = bytearray(_PNG_MAGIC)
+    removed: list[str] = []
+    pos = len(_PNG_MAGIC)
+    total = len(raw)
+    saw_iend = False
+    while pos + 12 <= total:
+        length = _blind_struct.unpack('>I', raw[pos:pos + 4])[0]
+        ctype = raw[pos + 4:pos + 8]
+        chunk_end = pos + 12 + length
+        if chunk_end > total:
+            raise ValueError(f'Truncated PNG chunk {ctype!r} at offset {pos}')
+        if ctype in _PNG_KEEP_CHUNKS:
+            out.extend(raw[pos:chunk_end])
+        else:
+            label = ctype.decode('ascii', errors='replace')
+            removed.append(f'{label} ({length + 12}B)')
+        pos = chunk_end
+        if ctype == b'IEND':
+            saw_iend = True
+            break
+    if not saw_iend:
+        raise ValueError('PNG missing IEND chunk')
+    if pos < total:
+        removed.append(f'TRAILING_POST_IEND ({total - pos}B)')
+    return bytes(out), removed
+
+
+def _strip_jpeg_metadata(raw: bytes) -> tuple[bytes, list[str]]:
+    """Pure-stdlib ITU-T T.81 JPEG stripper (removes APP1-APP13, APP15, COM; keeps APP0/APP14/SOF/DHT/DQT/SOS)."""
+    if not raw.startswith(b'\xff\xd8\xff'):
+        raise ValueError('Not a valid JPEG (bad SOI magic bytes)')
+    out = bytearray(b'\xff\xd8')
+    removed: list[str] = []
+    pos = 2
+    n = len(raw)
+    saw_eoi = False
+
+    while pos < n:
+        if raw[pos] != 0xFF:
+            raise ValueError(f'Expected JPEG marker 0xFF at offset {pos}, got 0x{raw[pos]:02X}')
+        while pos < n and raw[pos] == 0xFF:
+            pos += 1
+        if pos >= n:
+            break
+        marker = raw[pos]
+        pos += 1
+
+        if marker == 0xD9:  # EOI
+            out.extend(b'\xff\xd9')
+            saw_eoi = True
+            if pos < n:
+                removed.append(f'TRAILING_POST_EOI ({n - pos}B)')
+            break
+
+        if marker == 0x01 or (0xD0 <= marker <= 0xD8):
+            out.extend(bytes((0xFF, marker)))
+            continue
+
+        if pos + 2 > n:
+            raise ValueError(f'Truncated JPEG segment length for marker 0x{marker:02X}')
+        seg_len = _blind_struct.unpack('>H', raw[pos:pos + 2])[0]
+        if seg_len < 2 or pos + seg_len > n:
+            raise ValueError(f'Invalid JPEG segment length {seg_len} for marker 0x{marker:02X}')
+
+        if marker == 0xDA:  # SOS: emit header, then copy entropy scan bytes until next real marker
+            out.extend(bytes((0xFF, marker)))
+            out.extend(raw[pos:pos + seg_len])
+            pos += seg_len
+            scan_start = pos
+            while pos < n:
+                idx = raw.find(b'\xff', pos)
+                if idx == -1:
+                    out.extend(raw[scan_start:n])
+                    pos = n
+                    break
+                j = idx + 1
+                while j < n and raw[j] == 0xFF:
+                    j += 1
+                if j >= n:
+                    out.extend(raw[scan_start:n])
+                    pos = n
+                    break
+                nxt = raw[j]
+                if nxt == 0x00 or (0xD0 <= nxt <= 0xD7):
+                    pos = j + 1
+                    continue
+                out.extend(raw[scan_start:idx])
+                pos = idx
+                break
+            continue
+
+        # Strip EXIF/XMP/IPTC/Photoshop/Comment segments (APP1..APP13, APP15, COM)
+        # Keep APP0 (0xE0 JFIF) and APP14 (0xEE Adobe color transform) + coding tables/frames.
+        if marker == 0xFE or (0xE1 <= marker <= 0xED) or marker == 0xEF:
+            name = _JPEG_MARKER_NAMES.get(marker, f'0x{marker:02X}')
+            removed.append(f'{name} ({seg_len + 2}B)')
+        else:
+            out.extend(bytes((0xFF, marker)))
+            out.extend(raw[pos:pos + seg_len])
+        pos += seg_len
+
+    if not saw_eoi:
+        raise ValueError('JPEG missing EOI (0xFFD9) marker')
+    return bytes(out), removed
+
+
+def _build_synthetic_demo_png(spoiler_text: str) -> bytes:
+    """Build a valid 1x1 PNG with an embedded tEXt spoiler chunk for deterministic self-test."""
+    def _chunk(ctype: bytes, payload: bytes) -> bytes:
+        crc = _blind_zlib.crc32(ctype + payload) & 0xFFFFFFFF
+        return _blind_struct.pack('>I', len(payload)) + ctype + payload + _blind_struct.pack('>I', crc)
+
+    ihdr = _blind_struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)
+    idat = _blind_zlib.compress(b'\x00\xff\xff\xff')
+    text_payload = b'GenealogyHypothesis\x00' + spoiler_text.encode('latin-1', errors='replace')
+    return (
+        _PNG_MAGIC
+        + _chunk(b'IHDR', ihdr)
+        + _chunk(b'tEXt', text_payload)
+        + _chunk(b'IDAT', idat)
+        + _chunk(b'IEND', b'')
+    )
+
+
+def _build_synthetic_demo_jpeg(spoiler_text: str) -> bytes:
+    """Build a minimal valid JPEG structure with embedded APP1 EXIF + COM spoiler segments."""
+    app0_body = b'JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00'
+    app0 = b'\xff\xe0' + _blind_struct.pack('>H', len(app0_body) + 2) + app0_body
+    app1_body = b'Exif\x00\x00' + spoiler_text.encode('ascii', errors='replace')
+    app1 = b'\xff\xe1' + _blind_struct.pack('>H', len(app1_body) + 2) + app1_body
+    com_body = spoiler_text.encode('ascii', errors='replace')
+    com = b'\xff\xfe' + _blind_struct.pack('>H', len(com_body) + 2) + com_body
+    sof0_body = b'\x08\x00\x01\x00\x01\x01\x01\x11\x00'
+    sof0 = b'\xff\xc0' + _blind_struct.pack('>H', len(sof0_body) + 2) + sof0_body
+    sos_body = b'\x01\x01\x00\x00\x3f\x00'
+    sos = b'\xff\xda' + _blind_struct.pack('>H', len(sos_body) + 2) + sos_body + b'\x00\xff\x00\x7f'
+    return b'\xff\xd8' + app0 + app1 + com + sof0 + sos + b'\xff\xd9'
+
+
+def cmd_blind_htr_prep(args: argparse.Namespace) -> dict[str, Any]:
+    """Strip PNG/JPEG metadata and create neutral anonymized copies for cross-provider blind handwriting review."""
+    neutral_question = (args.question or '').strip()
+    blind_prompt_template = (
+        'BLIND HANDWRITING TRANSCRIPTION PROTOCOL (ZERO CONTEXT):\n'
+        '1. Read ONLY the visible ink strokes in this image. Do NOT guess names, dates, or towns from prior context.\n'
+        '2. Preserve original spelling, capitalization, diacritics, abbreviations, and line breaks verbatim.\n'
+        '3. Mark unreadable characters [illegible] and uncertain letters [?guess?]; list alternative letter readings separately.\n'
+        '4. Transcribe marginal annotations, struck-through words, and pre-printed form labels distinctly from handwritten entries.\n'
+        f'5. Task: {neutral_question}'
+    )
+    zero_genai_cleanup_rules = [
+        'NON-DESTRUCTIVE RULE: Never overwrite or alter the original downloaded archival scan; keep original SHA-256 immutable.',
+        'ALLOWED DETERMINISTIC PREPROCESSING ONLY: Straighten/deskew, crop margins, lossless rotation, gentle grayscale/contrast stretch (histogram/levels) to improve readability.',
+        'STRICTLY FORBIDDEN ON TEXT/HANDWRITING/DATES: NEVER apply generative AI image upscalers, neural super-resolution, diffusion enhancers, or inpainting to archival text — neural enhancers hallucinate plausible-looking wrong digits (3 vs 8, 1 vs 7), invented strokes, and false diacritics!',
+        'CROSS-PROVIDER BLIND VERIFICATION: Send the anonymized blind_* copy (metadata stripped, neutral filename, zero hypothesized surname/date/place in prompt) to a SECOND independent VLM provider or fresh unprimed session, then diff character-by-character against Pass 1. Any disagreement stays flagged as UNRESOLVED until verified against corroborating records.',
+    ]
+
+    if args.demo:
+        spoiler = 'SPOILER_HYPOTHESIS: Anselmo DiLeo Nocara 1881-06-11'
+        png_orig = _build_synthetic_demo_png(spoiler)
+        png_clean, png_removed = _strip_png_metadata(png_orig)
+        jpg_orig = _build_synthetic_demo_jpeg(spoiler)
+        jpg_clean, jpg_removed = _strip_jpeg_metadata(jpg_orig)
+        spoiler_bytes = b'Anselmo'
+        return {
+            'tool': 'blind-htr-prep',
+            'mode': 'demo_self_test',
+            'status': 'DETERMINISTIC_VERIFIED',
+            'self_test_results': [
+                {
+                    'format': 'image/png',
+                    'original_bytes': len(png_orig),
+                    'stripped_bytes': len(png_clean),
+                    'bytes_removed': len(png_orig) - len(png_clean),
+                    'segments_removed': png_removed,
+                    'spoiler_present_before': spoiler_bytes in png_orig,
+                    'spoiler_present_after': spoiler_bytes in png_clean,
+                    'valid_magic_after': png_clean.startswith(_PNG_MAGIC),
+                },
+                {
+                    'format': 'image/jpeg',
+                    'original_bytes': len(jpg_orig),
+                    'stripped_bytes': len(jpg_clean),
+                    'bytes_removed': len(jpg_orig) - len(jpg_clean),
+                    'segments_removed': jpg_removed,
+                    'spoiler_present_before': spoiler_bytes in jpg_orig,
+                    'spoiler_present_after': spoiler_bytes in jpg_clean,
+                    'valid_magic_after': jpg_clean.startswith(b'\xff\xd8\xff') and jpg_clean.endswith(b'\xff\xd9'),
+                },
+            ],
+            'zero_hint_cross_provider_prompt': blind_prompt_template,
+            'non_destructive_scan_cleanup_rules': zero_genai_cleanup_rules,
+        }
+
+    candidates: list[str] = list(args.files or [])
+    if args.dir:
+        dpath = os.path.abspath(args.dir)
+        if not os.path.isdir(dpath):
+            raise ValueError(f'--dir not found: {args.dir}')
+        for root_dir, _, fnames in os.walk(dpath):
+            for fn in sorted(fnames):
+                if os.path.splitext(fn)[1].lower() in ('.png', '.jpg', '.jpeg'):
+                    candidates.append(os.path.join(root_dir, fn))
+    if not candidates:
+        raise ValueError('Provide --files <img...>, --dir <folder>, or --demo')
+    if not args.out_dir:
+        raise ValueError('Provide --out-dir <dest_folder> for anonymized stripped copies (originals are never modified)')
+
+    out_dir = os.path.abspath(args.out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    processed: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    seen_hashes: dict[str, str] = {}
+
+    for idx, fpath in enumerate(candidates, start=1):
+        abs_p = os.path.abspath(fpath)
+        if not os.path.isfile(abs_p):
+            rejected.append({'source': fpath, 'reason': 'FILE_NOT_FOUND'})
+            continue
+        with open(abs_p, 'rb') as fh:
+            raw = fh.read()
+        if not raw:
+            rejected.append({'source': abs_p, 'reason': 'EMPTY_0_BYTE_FILE'})
+            continue
+        orig_sha = _blind_hashlib.sha256(raw).hexdigest()
+        if orig_sha in seen_hashes:
+            rejected.append({
+                'source': abs_p,
+                'duplicate_of': seen_hashes[orig_sha],
+                'reason': 'DUPLICATE_SHA256_SKIPPED',
+            })
+            continue
+        seen_hashes[orig_sha] = abs_p
+
+        if raw.startswith(_PNG_MAGIC):
+            ext = '.png'
+            mime = 'image/png'
+            try:
+                stripped, removed = _strip_png_metadata(raw)
+            except ValueError as exc:
+                rejected.append({'source': abs_p, 'reason': f'PNG_PARSE_ERROR: {exc}'})
+                continue
+        elif raw.startswith(b'\xff\xd8\xff'):
+            ext = '.jpg'
+            mime = 'image/jpeg'
+            try:
+                stripped, removed = _strip_jpeg_metadata(raw)
+            except ValueError as exc:
+                rejected.append({'source': abs_p, 'reason': f'JPEG_PARSE_ERROR: {exc}'})
+                continue
+        else:
+            rejected.append({
+                'source': abs_p,
+                'reason': 'UNSUPPORTED_OR_BAD_MAGIC (blind-htr-prep strips pure-stdlib PNG/JPEG only; rejects HTML-as-image!)',
+            })
+            continue
+
+        blind_name = f'blind_{idx:03d}_{orig_sha[:8]}{ext}'
+        blind_path = os.path.join(out_dir, blind_name)
+        if os.path.abspath(blind_path) == abs_p:
+            raise RuntimeError('Refusing to overwrite original archival image; choose a separate --out-dir!')
+        with open(blind_path, 'wb') as out_fh:
+            out_fh.write(stripped)
+
+        processed.append({
+            'blind_filename': blind_name,
+            'blind_path': blind_path,
+            'blind_sha256': _blind_hashlib.sha256(stripped).hexdigest(),
+            'mime_type': mime,
+            'original_path': abs_p,
+            'original_sha256': orig_sha,
+            'original_bytes': len(raw),
+            'blind_bytes': len(stripped),
+            'bytes_stripped': len(raw) - len(stripped),
+            'segments_removed': removed,
+        })
+
+    return {
+        'tool': 'blind-htr-prep',
+        'mode': 'live_strip',
+        'status': 'DETERMINISTIC_VERIFIED',
+        'out_dir': out_dir,
+        'processed_count': len(processed),
+        'rejected_count': len(rejected),
+        'chain_of_custody': processed,
+        'rejected_items': rejected,
+        'zero_hint_cross_provider_prompt': blind_prompt_template,
+        'non_destructive_scan_cleanup_rules': zero_genai_cleanup_rules,
     }
 
 

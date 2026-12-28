@@ -768,9 +768,127 @@ def search_state_digital_hubs(hub: str, query: str, limit: int = 5) -> dict:
     }
 
 
+def search_loc_sru(query: str = '', title: str = '', author: str = '', subject: str = '', limit: int = 10) -> dict:
+    """ZERO-CLOUDFLARE LIVE query of the Official Library of Congress MARC21 Catalog SRU API (lx2.loc.gov/sru/lcdb)."""
+    import xml.etree.ElementTree as ET
+
+    cql_parts: list[str] = []
+    if query.strip():
+        safe = query.strip().replace('"', '')
+        cql_parts.append(f'cql.anywhere="{safe}"' if ' ' in safe else f'cql.anywhere={safe}')
+    if title.strip():
+        safe = title.strip().replace('"', '')
+        cql_parts.append(f'dc.title="{safe}"' if ' ' in safe else f'dc.title={safe}')
+    if author.strip():
+        safe = author.strip().replace('"', '')
+        cql_parts.append(f'dc.creator="{safe}"' if ' ' in safe else f'dc.creator={safe}')
+    if subject.strip():
+        safe = subject.strip().replace('"', '')
+        cql_parts.append(f'dc.subject="{safe}"' if ' ' in safe else f'dc.subject={safe}')
+    if not cql_parts:
+        raise ValueError('Provide at least one of --query, --title, --author, or --subject for loc-sru.')
+
+    cql = ' and '.join(cql_parts)
+    lim = max(1, min(int(limit), 50))
+    params = {
+        'version': '1.1',
+        'operation': 'searchRetrieve',
+        'query': cql,
+        'maximumRecords': str(lim),
+        'recordSchema': 'marcxml',
+    }
+    url = 'https://lx2.loc.gov/sru/lcdb?' + urllib_parse.urlencode(params)
+
+    # Rate-limit via shared lock
+    with open(LOCK_FILE, 'a+', encoding='utf-8') as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            lf.seek(0)
+            raw_ts = lf.read().strip()
+            last_ts = float(raw_ts) if raw_ts else 0.0
+            now = time.monotonic()
+            if last_ts > now:
+                last_ts = 0.0
+            wait = MIN_INTERVAL - (now - last_ts)
+            if wait > 0:
+                time.sleep(wait)
+            lf.seek(0)
+            lf.truncate()
+            lf.write(f'{time.monotonic():.6f}')
+            lf.flush()
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+
+    req = urllib_request.Request(
+        url,
+        headers={
+            'User-Agent': 'GenealogyOpenArchivesCLI/2.0 (+https://github.com/ItIsCuthNotCup/genealogy-agent-skills)',
+            'Accept': 'application/xml, text/xml',
+        },
+    )
+    with urllib_request.urlopen(req, timeout=25) as resp:
+        xml_bytes = resp.read()
+
+    root = ET.fromstring(xml_bytes)
+    ns = {
+        'zs': 'http://www.loc.gov/zing/srw/',
+        'diag': 'http://www.loc.gov/zing/srw/diagnostic/',
+        'marc': 'http://www.loc.gov/MARC21/slim',
+    }
+    diags = [
+        ' '.join(
+            p for p in (
+                d.findtext('diag:message', default='', namespaces=ns).strip(),
+                d.findtext('diag:details', default='', namespaces=ns).strip(),
+            ) if p
+        )
+        for d in root.findall('.//diag:diagnostic', ns)
+    ]
+    if diags and root.find('.//zs:numberOfRecords', ns) is None:
+        raise RuntimeError(f'LoC SRU diagnostic error for query "{cql}": {"; ".join(diags)}')
+    total_str = root.findtext('.//zs:numberOfRecords', default='0', namespaces=ns)
+    records = []
+    for rec in root.findall('.//marc:record', ns)[:lim]:
+        def _subfields(tag: str, codes: tuple[str, ...]) -> list[str]:
+            out = []
+            for df in rec.findall(f'marc:datafield[@tag="{tag}"]', ns):
+                parts = [sf.text.strip() for sf in df.findall('marc:subfield', ns) if sf.get('code') in codes and sf.text and sf.text.strip()]
+                if parts:
+                    out.append(' '.join(parts))
+            return out
+
+        titles = _subfields('245', ('a', 'b'))
+        creators = _subfields('100', ('a', 'd')) + _subfields('110', ('a', 'b'))
+        pub = _subfields('260', ('a', 'b', 'c')) + _subfields('264', ('a', 'b', 'c'))
+        subjects = _subfields('650', ('a', 'x', 'z')) + _subfields('651', ('a', 'x'))
+        lccn_list = _subfields('010', ('a',))
+        lccn = re.sub(r'\s+', '', lccn_list[0]) if lccn_list else ''
+        online_urls = _subfields('856', ('u',))
+        records.append({
+            'title': titles[0] if titles else None,
+            'creators': creators[:3],
+            'publication': pub[0] if pub else None,
+            'subjects': subjects[:6],
+            'lccn': lccn or None,
+            'lccn_url': f'https://lccn.loc.gov/{lccn}' if lccn else None,
+            'online_urls': online_urls[:4],
+        })
+
+    return {
+        'tool': 'loc-sru',
+        'status': 'LIVE_API_VERIFIED',
+        'cost': '$0 — Official Library of Congress MARC21 Catalog SRU API (ZERO Cloudflare, ZERO API Key!)',
+        'api_endpoint': url,
+        'cql_query': cql,
+        'total_records': int(total_str) if total_str.isdigit() else len(records),
+        'returned': len(records),
+        'records': records,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description='Free Open European, British Gazette, Europeana, Wikidata, Open Library, HathiTrust, Wellcome, Zenodo, Wikisource, Global WikiTree & US State Digital Hubs CLI'
+        description='Free Open European, British Gazette, Europeana, Wikidata, Open Library, HathiTrust, Wellcome, Zenodo, Wikisource, Global WikiTree, LoC SRU & US State Digital Hubs CLI'
     )
     sub = parser.add_subparsers(dest='command', required=True)
 
@@ -855,6 +973,14 @@ def main():
     p_sh.add_argument('--limit', type=int, default=5, help='Max records per hub (1-25, default 5)')
     p_sh.add_argument('--output', default='', help='Optional output JSON path (stdout if omitted)')
 
+    p_sru = sub.add_parser('loc-sru', help='ZERO-CLOUDFLARE LIVE Library of Congress MARC21 SRU Catalog API (lx2.loc.gov/sru/lcdb — county histories, genealogies & directories)')
+    p_sru.add_argument('--query', default='', help='Anywhere keyword/phrase (e.g., "Cuthbertson" or "Bucks County genealogy")')
+    p_sru.add_argument('--title', default='', help='Optional title filter')
+    p_sru.add_argument('--author', default='', help='Optional author/creator filter')
+    p_sru.add_argument('--subject', default='', help='Optional subject filter (e.g., "Pennsylvania Genealogy")')
+    p_sru.add_argument('--limit', type=int, default=10, help='Max catalog records (1-50, default 10)')
+    p_sru.add_argument('--output', default='', help='Optional output JSON path (stdout if omitted)')
+
     args = parser.parse_args()
     try:
         if args.command == 'openarch':
@@ -894,6 +1020,8 @@ def main():
             )
         elif args.command == 'state-digital-hubs':
             data = search_state_digital_hubs(args.hub, args.query, args.limit)
+        elif args.command == 'loc-sru':
+            data = search_loc_sru(args.query, args.title, args.author, args.subject, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)
