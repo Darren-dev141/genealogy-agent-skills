@@ -1,16 +1,16 @@
 ---
 name: open-archives-and-books
 description: >-
-  Queries wide-open unconventional genealogy APIs to break hard brick walls:
-  OpenArchieven.nl (260M+ Dutch, Belgian, and Rhineland-border DTB records back
-  to the 1500s), Official London/Edinburgh/Belfast Gazette JSON API (1665-present
-  statutory probate, estate, and military notices), Internet Archive Full-Text
-  Inside-Book OCR & Reverse Street-Address Search (40M+ books, statutes, and
-  directories), Europeana pan-European archive API, and Wikidata SPARQL. Also
-  documents 15 creative brick-wall discovery playbooks (FAN-club neighbors,
-  reverse street-address searches, INS stamp decoding, statutory estate notices,
-  Registry of Deeds fire-survivors, Italian surname micro-geolocation, and
-  Y-DNA/Leeds clustering).
+  Queries 13 wide-open, 100% FREE zero-key genealogy APIs to break hard brick
+  walls: OpenArchieven.nl (260M+ Dutch/Belgian/Rhineland records), Official
+  London/Edinburgh/Belfast Gazette JSON API (1665-present), Internet Archive
+  Full-Text Inside-Book OCR & Reverse Street-Address Search, Global WikiTree
+  Primary-Archive Pointer Extractor (wikitree-source-leads across 12 free
+  global archive families — strictly secondary lead), 5 US State Digital
+  Archive Hubs (state-digital-hubs: MA Digital Commonwealth, GA DLG, IL IDA, MO
+  SHSMO, SC SCDL), Open Library, HathiTrust (OCLC), Wellcome Collection, Zenodo
+  Open Datasets, Multilingual Wikisource, Europeana, and Wikidata SPARQL — plus
+  15 creative brick-wall discovery playbooks.
 ---
 
 # Open European Archives, Official Gazettes, Full-Text Books & Brick-Wall Discovery
@@ -153,27 +153,41 @@ Cross-process file-locked `1 req/s` polite ceiling (`/tmp/open_archives_books_ra
 2. **Using `archive.org/advancedsearch.php` expecting inside-book OCR hits:** `advancedsearch.php` searches metadata only; use `ia-fulltext` / `ia-address` (`service_backend=fts`) to search inside page text.
 3. **Treating a surname heatmap or Gazette namesake as proof:** Always cross-check dates, ages, townlands, and kin against primary records before upgrading above Grade C.
 
-## Five Newly Wired Live Zero-Key Open APIs (Books, Medical, Open Datasets & Wikisource)
+## Seven Newly Wired Live Zero-Key Open APIs (Global WikiTree Pointers, 5 US State Hubs, Books, Medical, Open Datasets & Wikisource)
 
-In addition to `openarch`, `ia-fulltext`, `ia-address`, `uk-gazette`, `europeana`, and `wikidata`, `scripts/open_archives_cli.py` now includes five live-verified HTTP 200 zero-key subcommands:
+In addition to `openarch`, `ia-fulltext`, `ia-address`, `uk-gazette`, `europeana`, and `wikidata`, `scripts/open_archives_cli.py` now includes **seven live-verified HTTP 200 zero-key, zero-paywall subcommands**:
 
-1. **Open Library (`open-library`)** — Searches digitized county histories, family genealogies, and returns OCLC numbers to pivot straight into HathiTrust:
+1. **Global WikiTree Primary-Archive Pointer Extractor (`wikitree-source-leads`)** — Queries the free public WikiTree API (`appId=GenealogyAgentSkills`, skipping private profiles `Privacy < 50`) worldwide, strictly tags every profile **`C/D — SECONDARY_COLLABORATIVE_TREE_LEAD`**, and parses `<ref>` / `== Sources ==` into **12 global free primary-archive pointer buckets** (`FamilySearch ARKs/Films`, `UK FreeBMD/FreeREG/GRO/TNA`, `Ireland IrishGenealogy/NLI/PRONI`, `Canada/Quebec BAnQ/PRDH/Fichier Origine/LAC`, `France/Benelux`, `DACH/Central Europe`, `Italy/Iberia/LatAm`, `Nordics`, `US/Commonwealth`, `Holocaust/Reunification`) separated cleanly from secondary tree mirrors:
+   ```bash
+   uv run scripts/open_archives_cli.py wikitree-source-leads --wikitree-id "Lincoln-1"
+   uv run scripts/open_archives_cli.py wikitree-source-leads --last-name "Cuthbertson" --birth-location "Scotland" --limit 5 --max-bios 2
+   ```
+2. **US State Digital Archive Hubs (`state-digital-hubs`)** — Unified **\$0 zero-key pure-JSON search** across **5 state/regional public-library & university digital archive consortiums** (`--hub all|ma|ga|il|mo|sc`):
+   - `ma` — **Digital Commonwealth Massachusetts** (`digitalcommonwealth.org/search.json`, 200+ MA libraries & societies)
+   - `ga` — **Digital Library of Georgia** (`dlg.usg.edu/records.json`, 60+ GA institutions + IIIF manifests)
+   - `il` — **Illinois Digital Archives** (`idaillinois.org`, 250+ IL libraries/societies + IIIF scans)
+   - `mo` — **State Historical Society of Missouri** (`digital.shsmo.org` + IIIF scans)
+   - `sc` — **South Carolina Digital Library** (`digital.tcl.sc.edu` + IIIF scans)
+   ```bash
+   uv run scripts/open_archives_cli.py state-digital-hubs --hub all --query "Cuthbertson" --limit 5
+   ```
+3. **Open Library (`open-library`)** — Searches digitized county histories, family genealogies, and returns OCLC numbers to pivot straight into HathiTrust:
    ```bash
    uv run scripts/open_archives_cli.py open-library --query "Cuthbertson genealogy" --limit 10 --output /tmp/ol.json
    ```
-2. **HathiTrust Bibliographic API (`hathitrust-oclc`)** — Checks full-view/public-domain availability across 18M+ digitized university-library volumes by OCLC number:
+4. **HathiTrust Bibliographic API (`hathitrust-oclc`)** — Checks full-view/public-domain availability across 18M+ digitized university-library volumes by OCLC number:
    ```bash
    uv run scripts/open_archives_cli.py hathitrust-oclc --oclc 424023 --output /tmp/ht.json
    ```
-3. **Wellcome Collection API (`wellcome`)** — Searches historical Bills of Mortality, parish/hospital/asylum registers, colonial medical reports, and IIIF manuscripts:
+5. **Wellcome Collection API (`wellcome`)** — Searches historical Bills of Mortality, parish/hospital/asylum registers, colonial medical reports, and IIIF manuscripts:
    ```bash
    uv run scripts/open_archives_cli.py wellcome --query "bills of mortality" --limit 10 --output /tmp/wellcome.json
    ```
-4. **Zenodo Open Research Datasets (`zenodo-datasets`)** — Discovers CC-licensed bulk historical demography, surname-geolocation, vagrant, and parish-HTR datasets (including CompGen FOKO `61683`, Cape Historical `23935169`, Historically Irish Surnames `20985`, Middlesex Vagrant Lives `13103`, PARESv3 HTR `15719530`, Ancient DNA on the Map `24136690`):
+6. **Zenodo Open Research Datasets (`zenodo-datasets`)** — Discovers CC-licensed bulk historical demography, surname-geolocation, vagrant, and parish-HTR datasets (including CompGen FOKO `61683`, Cape Historical `23935169`, Historically Irish Surnames `20985`, Middlesex Vagrant Lives `13103`, PARESv3 HTR `15719530`, Ancient DNA on the Map `24136690`):
    ```bash
    uv run scripts/open_archives_cli.py zenodo-datasets --query "parish register" --limit 10 --output /tmp/zenodo.json
    ```
-5. **Multilingual Wikisource (`wikisource`)** — Searches digitized biographical dictionaries and historical texts across `en`, `de`, `fr`, `it`, `pl`, `es`, `ru`, and `nl`:
+7. **Multilingual Wikisource (`wikisource`)** — Searches digitized biographical dictionaries and historical texts across `en`, `de`, `fr`, `it`, `pl`, `es`, `ru`, and `nl`:
    ```bash
    uv run scripts/open_archives_cli.py wikisource --query "Cuthbertson" --lang en --limit 10 --output /tmp/ws.json
    ```

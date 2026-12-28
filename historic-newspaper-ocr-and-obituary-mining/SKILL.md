@@ -1,23 +1,19 @@
 ---
 name: historic-newspaper-ocr-and-obituary-mining
 description: >-
-  Evidence-first historic newspaper OCR mining and obituary clue-extraction
-  workflow. Queries 7 live HTTP-200 verified open newspaper APIs — Library of
-  Congress Chronicling America NEW API (20M+ US historic newspaper pages
-  1756–1963 with automatic word-coordinate OCR snippet reconstruction & pinpoint
-  IIIF article-crop JPEG downloads!), Ohio Memory (204 open collections),
-  National Library of Norway Newspapers (api.nb.no), Dutch Royal Library
-  Delpher SRU (jsru.kb.nl DDD_artikel + OCR XML resolver), Internet Archive
-  Historic Newspapers & Periodicals (archive.org), Official UK Gazettes (London,
-  Edinburgh & Belfast 1665–present), and Europeana Historic Texts — while
-  honestly documenting paywalled and Cloudflare/Turnstile/Altcha portals
-  (Trove, BNA, Newspapers.com, ANNO, CDNC, NYS). Bundles deterministic
-  19th-century OCR corruption fuzzing (rn<->m, cl<->d, c<->e, l<->1<->I, h<->b,
-  u<->n, f<->t, S<->5, B<->8, ii<->u, vv<->w, line-break hyphenation splits),
-  social/estate boolean query generation, structured obituary clue extraction
-  tagged CLUE_NEEDS_PRIMARY_VERIFICATION, the 12 highest-yield newspaper
-  columns, and a strict Dateline / Table-OCR / Column-Split / Coverture Traps
-  Firewall.
+  Evidence-first, Free-First historic newspaper OCR mining and obituary
+  clue-extraction workflow. Queries 10 live HTTP-200 verified, 100% FREE open
+  newspaper APIs across 8 subcommands — Library of Congress Chronicling America
+  (20M+ US pages 1756–1963 with word-coordinate OCR snippet reconstruction &
+  pinpoint IIIF article-crop JPEG downloads!), Open-ONI Free State Newspaper
+  Archives (PA Newspaper Archive PSU, Georgia Historic Newspapers GALILEO/UGA &
+  Nebraska Newspapers UNL — full OCR + PDF/JP2 links!), Ohio Memory (204 open
+  collections), National Library of Norway Newspapers (api.nb.no), Dutch Royal
+  Library Delpher SRU (jsru.kb.nl DDD_artikel + OCR XML resolver), Internet
+  Archive Historic Newspapers, Official UK Gazettes (1665–present), and
+  Europeana Historic Texts — plus deterministic 19th-century OCR fuzzing,
+  structured obituary clue extraction tagged CLUE_NEEDS_PRIMARY_VERIFICATION,
+  and strict Dateline / Table-OCR / Column-Split / Coverture Traps Firewalls.
 ---
 
 # Historic Newspaper OCR & Obituary Mining
@@ -25,7 +21,7 @@ description: >-
 ## Overview
 Historic newspapers often bridge brick walls that no census or vital index can solve alone — revealing **married sisters' surnames, exact Old-World villages, street addresses, estate heirs, lodge memberships, and migration timelines** decades before modern death certificates existed. Yet automated searches routinely fail because **19th-century newsprint OCR mangles letterforms (`rn↔m`, `cl↔d`, `u↔n`), splits hyphenated names across narrow columns, scrambles multi-column tables, and hides women under coverture (`Mrs. John Smith`)**.
 
-This skill pairs **seven live HTTP-200 verified historic-newspaper APIs** — including **Library of Congress Chronicling America (20M+ US pages with pinpoint IIIF column-crop JPEG downloads)** and **Ohio Memory** — with deterministic OCR-fuzz query generation, structured obituary clue extraction, and strict evidentiary traps firewalls.
+This skill pairs **ten live HTTP-200 verified, 100% FREE historic-newspaper endpoints across 8 CLI subcommands** — including **Library of Congress Chronicling America (20M+ US pages with pinpoint IIIF column-crop JPEG downloads)**, **Open-ONI Free State University Archives (Pennsylvania Newspaper Archive PSU, Georgia Historic Newspapers GALILEO/UGA, Nebraska Newspapers UNL)**, and **Ohio Memory** — with deterministic OCR-fuzz query generation, structured obituary clue extraction, and strict evidentiary traps firewalls.
 
 ## Dependencies
 - `uv` (to run `scripts/newspaper_mining_cli.py`, 100% Python 3.10+ stdlib-only)
@@ -38,41 +34,45 @@ uv run scripts/newspaper_mining_cli.py loc-chronam \
   --query "Cuthbertson" --limit 5 --download-crops /tmp/crops --max-downloads 2 \
   --output /tmp/loc_chronam.json
 
-# 2. LIVE Ohio Memory (204 open CONTENTdm collections incl. 20+ Ohio historic newspapers & IIIF scans)
+# 2. LIVE Open-ONI Free State Newspaper Archives (PA Penn State, GA GALILEO, NE UNL — full OCR + PDF/JP2!)
+uv run scripts/newspaper_mining_cli.py open-oni-news \
+  --state all --query "Cuthbertson" --year-min 1880 --year-max 1930 --limit 5
+
+# 3. LIVE Ohio Memory (204 open CONTENTdm collections incl. 20+ Ohio historic newspapers & IIIF scans)
 uv run scripts/newspaper_mining_cli.py ohio-memory-news \
   --query "Cuthbertson" --limit 5 --output /tmp/ohio_memory.json
 
-# 3. Search National Library of Norway digitized newspapers (api.nb.no, 3.9M+ items)
+# 4. Search National Library of Norway digitized newspapers (api.nb.no, 3.9M+ items)
 uv run scripts/newspaper_mining_cli.py nb-no-newspapers \
   --query "Olsen" --digital-only --year-min 1890 --year-max 1930 --limit 10 \
   --output /tmp/nb_newspapers.json
 
-# 4. Search Dutch Royal Library Delpher Historic Newspapers SRU (1618-1995)
+# 5. Search Dutch Royal Library Delpher Historic Newspapers SRU (1618-1995)
 uv run scripts/newspaper_mining_cli.py nl-delpher-sru \
   --query "Jansen" --article-type familiebericht --year-min 1890 --year-max 1925 \
   --fetch-ocr --limit 5 --output /tmp/delpher_hits.json
 
-# 5. Search Internet Archive Historic Newspapers & Periodicals
+# 6. Search Internet Archive Historic Newspapers & Periodicals
 uv run scripts/newspaper_mining_cli.py ia-newspapers \
   --query '"Smith" AND "died"' --scope newspapers --year-min 1880 --year-max 1930 \
   --limit 10 --output /tmp/ia_newspapers.json
 
-# 6. Search Official UK Gazettes (London, Edinburgh & Belfast 1665-present)
+# 7. Search Official UK Gazettes (London, Edinburgh & Belfast 1665-present)
 uv run scripts/newspaper_mining_cli.py uk-gazette \
   --query "Cuthbertson" --edition all --start-year 1900 --end-year 1950 \
   --limit 10 --output /tmp/uk_gazette.json
 
-# 7. Search Europeana Historic Texts & Newspapers
+# 8. Search Europeana Historic Texts & Newspapers
 uv run scripts/newspaper_mining_cli.py europeana-newspapers \
   --query "Olsen" --country sweden --limit 10 --output /tmp/europeana_news.json
 
-# 8. Generate 19th-c. OCR corruption variants + obituary/estate/social/address queries
+# 9. Generate 19th-c. OCR corruption variants + obituary/estate/social/address queries
 uv run scripts/newspaper_mining_cli.py ocr-fuzz-query \
   --surname "Cuthbertson" --given "William" --spouse-given "John" \
   --town "Pittsburgh" --street-number "437" --street-name "Woodlawn Ave" \
   --output /tmp/ocr_queries.json
 
-# 9. Extract structured clues & traps from raw obituary text (CLUE_NEEDS_PRIMARY_VERIFICATION)
+# 10. Extract structured clues & traps from raw obituary text (CLUE_NEEDS_PRIMARY_VERIFICATION)
 uv run scripts/newspaper_mining_cli.py extract-obituary-clues \
   --text "DIED YESTERDAY — Mrs. John Smith, aged 74, in her 75th year, formerly of Belfast, survived by her sister Mrs. Mary Brown of 437 Woodlawn Ave. Interment at Homewood Cemetery. I.O.O.F. Lodge No. 12." \
   --publication-date "1914-03-12" --output /tmp/obit_clues.json
@@ -87,6 +87,7 @@ uv run scripts/newspaper_mining_cli.py extract-obituary-clues \
 | Portal / Archive | Coverage & Dates | Status | Access Notes & Genealogical Strength |
 |---|---|---|---|
 | **Chronicling America / Library of Congress (`loc.gov/collections/chronicling-america/?fo=json`)** | **US historic newspapers (1756–1963, 20M+ pages)** | `VERIFIED` | **FREE public-domain alternative to Newspapers.com for pre-1964 US press!** Live JSON search (uses 40s timeout) + `tile.loc.gov/text-services/word-coordinates-service` OCR snippet reconstruction + **pinpoint IIIF article-crop JPEG downloads (`pct:x,y,w,h`)**! |
+| **Open-ONI Free State Archives (`open-oni-news`: `panewsarchive.psu.edu`, `gahistoricnewspapers.galileo.usg.edu`, `nebnewspapers.unl.edu`)** | **Pennsylvania, Georgia & Nebraska historic newspapers (1700s–2000s, millions of pages)** | `VERIFIED` | **100% FREE Open-Source Open-ONI JSON APIs** (zero key, zero paywall) returning centered `ocr_eng` snippets + direct page, PDF & JP2 scan links! |
 | **Ohio Memory (`ohiomemory.org`)** | **Ohio historic newspapers & local archives (204 open CONTENTdm collections)** | `VERIFIED` | Live HTTP 200 CONTENTdm JSON + IIIF scans; strong Midwest obituary & small-town coverage. |
 | **National Library of Norway (`api.nb.no`)** | Norway & Norwegian-American press (~3.9M+ `mediatype:aviser` items) | `VERIFIED` | Free HAL+JSON API; returns `accessAllowedFrom` (`EVERYWHERE` vs `NORWAY` IP Bokhylla) & IIIF manifests. |
 | **KB Delpher SRU (`jsru.kb.nl`)** | Netherlands & Dutch East Indies/Suriname (**1618–1995**, 100M+ articles) | `VERIFIED` | Free SRU XML API (`x-collection=DDD_artikel`); supports `dc.type="familiebericht"` + live `:ocr` XML fetch! |
@@ -100,7 +101,7 @@ uv run scripts/newspaper_mining_cli.py extract-obituary-clues \
 | **Portal to Texas History (`texashistory.unt.edu`) & ExploreUK (`exploreuk.uky.edu`)** | Texas & Kentucky newspapers | `DOCUMENTED` | Free in interactive browser; protected by Altcha / Anubis proof-of-work challenges. |
 | **Swedish KB Svenska Tidningar (`tidningar.kb.se`)** | Sweden historic newspapers (1645–present) | `DOCUMENTED` | Interactive Nuxt/SSR portal; full online access limited to out-of-copyright issues (>115 years old). |
 | **Hemeroteca Digital BNE (Spain) & BN Brazil** | Spanish & Brazilian historic press | `DOCUMENTED` | Free in browser; CAPTCHA / anti-bot gated (`DOCUMENTED`). |
-| **Newspapers.com / GenealogyBank / NewspaperArchive / British Newspaper Archive** | Massive US, UK & Ireland commercial archives | `DOCUMENTED` | Commercial subscription paywalls; high coverage of post-1925/20th-century dailies and UK county papers (AI cannot access — hand off exact queries to human subscribers). |
+| **Newspapers.com / GenealogyBank / NewspaperArchive / British Newspaper Archive** | Massive US, UK & Ireland commercial archives | `DOCUMENTED` | Commercial subscription paywalls — **always check FREE public library cards first** (most US/UK/AU/CA libraries provide free in-branch/remote NewsBank, ProQuest Historical Newspapers, Newspapers.com Library, or BNA!). |
 
 ---
 
@@ -142,6 +143,7 @@ uv run scripts/newspaper_mining_cli.py extract-obituary-clues \
 ## Subcommands Reference (`scripts/newspaper_mining_cli.py`)
 
 - **`loc-chronam`**: Queries `https://www.loc.gov/collections/chronicling-america/?fo=json` (`VERIFIED` HTTP 200, 20M+ US pages 1756–1963). Reconstructs local OCR snippets around query hits via `tile.loc.gov/text-services/word-coordinates-service` and downloads pinpoint verified IIIF article-crop JPEGs (`--download-crops`).
+- **`open-oni-news`**: Queries 3 free open-source Open-ONI state university portals (`VERIFIED` HTTP 200 pure JSON): **PA Newspaper Archive** (`panewsarchive.psu.edu`), **Georgia Historic Newspapers** (`gahistoricnewspapers.galileo.usg.edu`), and **Nebraska Newspapers** (`nebnewspapers.unl.edu`), extracting centered OCR snippets and direct PDF/JP2 scan links!
 - **`ohio-memory-news`**: Queries `https://ohiomemory.org` (`VERIFIED` HTTP 200 CONTENTdm JSON across 204 open collections) with direct IIIF scan URLs.
 - **`nb-no-newspapers`**: Queries `https://api.nb.no/catalog/v1/items` (`VERIFIED` HTTP 200, `filter=mediatype:aviser`). Supports `--digital-only`, `--year-min`, `--year-max`.
 - **`nl-delpher-sru`**: Queries `https://jsru.kb.nl/sru/sru` (`VERIFIED` HTTP 200, `x-collection=DDD_artikel`). Supports `--article-type` (`familiebericht`, `artikel`, `advertentie`, `illustratie`), `--year-min`/`--year-max`, and `--fetch-ocr` to pull rate-limited OCR XML excerpts from `resolver.kb.nl`.

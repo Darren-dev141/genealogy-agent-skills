@@ -8,7 +8,11 @@
 # ///
 """Historic Newspaper OCR & Obituary Mining CLI.
 
-Verified HTTP-200 live historic-newspaper APIs:
+Verified HTTP-200 live historic-newspaper APIs (100% FREE, zero paywall, zero API key):
+- Library of Congress Chronicling America (loc.gov — 20M+ US pages 1756-1963 + word-coord OCR + IIIF crops)
+- Open-ONI Free State Newspaper Archives (open-oni-news: Pennsylvania Newspaper Archive PSU,
+  Georgia Historic Newspapers GALILEO/UGA, Nebraska Newspapers UNL — full OCR text + PDF/JP2 links!)
+- Ohio Memory CONTENTdm (ohiomemory.org — 204 collections incl. 20+ historic Ohio newspapers + IIIF)
 - National Library of Norway Newspapers API (api.nb.no, filter=mediatype:aviser — 3.9M+ items)
 - Royal Library of the Netherlands Delpher SRU (jsru.kb.nl, x-collection=DDD_artikel — 100M+ articles)
 - Internet Archive Historic Newspapers & Periodicals (archive.org/advancedsearch.php)
@@ -22,7 +26,7 @@ Deterministic local forensic tools:
 - extract-obituary-clues: Extracts structured candidate clues from raw obituary/notice text
   tagged as CLUE_NEEDS_PRIMARY_VERIFICATION, flagging dateline and age traps.
 
-Stdlib-only, cross-process fcntl 1 req/s rate limit, structured UTF-8 JSON to --output.
+Stdlib-only, cross-process fcntl 1 req/s rate limit, structured UTF-8 JSON to --output or stdout.
 """
 
 import argparse
@@ -935,6 +939,139 @@ def search_ohio_memory_news(query: str, limit: int = 10) -> dict:
     }
 
 
+OPEN_ONI_PORTALS = {
+    'pa': {
+        'name': 'Pennsylvania Newspaper Archive (Penn State University Libraries)',
+        'base_url': 'https://panewsarchive.psu.edu',
+        'coverage': 'Millions of free historic Pennsylvania newspaper pages (1700s-2000s)',
+    },
+    'ga': {
+        'name': 'Georgia Historic Newspapers (Digital Library of Georgia / GALILEO / UGA)',
+        'base_url': 'https://gahistoricnewspapers.galileo.usg.edu',
+        'coverage': 'Millions of free historic Georgia newspaper pages (1763-present)',
+    },
+    'ne': {
+        'name': 'Nebraska Newspapers (University of Nebraska–Lincoln)',
+        'base_url': 'https://nebnewspapers.unl.edu',
+        'coverage': 'Hundreds of thousands of free historic Nebraska newspaper pages (1854-present)',
+    },
+}
+
+
+def _extract_ocr_snippets_from_text(ocr_text: str, query: str, max_snippets: int = 3, window: int = 160) -> list[str]:
+    if not ocr_text:
+        return []
+    clean = re.sub(r'\s+', ' ', ocr_text).strip()
+    tokens = [t.lower() for t in re.findall(r'[A-Za-z0-9]{3,}', query)]
+    if not tokens:
+        return [clean[:window * 2]]
+    low = clean.lower()
+    snippets: list[str] = []
+    pos = 0
+    while len(snippets) < max_snippets and pos < len(low):
+        best = -1
+        for tok in tokens:
+            idx = low.find(tok, pos)
+            if idx != -1 and (best == -1 or idx < best):
+                best = idx
+        if best == -1:
+            break
+        start = max(0, best - window)
+        end = min(len(clean), best + window + 60)
+        snip = ('...' if start > 0 else '') + clean[start:end].strip() + ('...' if end < len(clean) else '')
+        snippets.append(snip)
+        pos = end
+    return snippets or [clean[:window * 2]]
+
+
+def search_open_oni_news(
+    state: str,
+    query: str,
+    year_min: str = '',
+    year_max: str = '',
+    limit: int = 5,
+) -> dict:
+    """LIVE zero-key pure-JSON search across Open-ONI free US state historic newspaper archives (PA, GA, NE)."""
+    st = (state or 'all').strip().lower()
+    targets = list(OPEN_ONI_PORTALS.keys()) if st == 'all' else [st]
+    if any(t not in OPEN_ONI_PORTALS for t in targets):
+        raise ValueError(f'Unknown --state {state!r}; choose from all, {", ".join(OPEN_ONI_PORTALS.keys())}')
+
+    lim = max(1, min(int(limit), 20))
+    state_results = []
+    errors = []
+
+    for code in targets:
+        meta = OPEN_ONI_PORTALS[code]
+        base = meta['base_url']
+        params: dict[str, str] = {
+            'proxtext': query.strip(),
+            'format': 'json',
+        }
+        # Open-ONI instances (PA PSU, GA GALILEO) reject non-default rows= values (e.g. rows=2);
+        # fetch the standard 20-item page and slice items[:lim] cleanly in Python.
+        if year_min.strip():
+            params['date1'] = year_min.strip()
+        if year_max.strip():
+            params['date2'] = year_max.strip()
+        url = f'{base}/search/pages/results/?' + urllib_parse.urlencode(params)
+        api_headers = {
+            'User-Agent': 'GenealogyNewspaperMiningCLI/1.0 (+https://github.com/ItIsCuthNotCup/genealogy-agent-skills)',
+            'Accept': 'application/json',
+        }
+        try:
+            raw = rate_limited_get_json(url, timeout=25, extra_headers=api_headers)
+            items = []
+            for it in (raw.get('items') or [])[:lim]:
+                rel_id = str(it.get('id') or '')
+                rel_no_slash = rel_id.rstrip('/')
+                raw_date = str(it.get('date') or '')
+                fmt_date = (
+                    f'{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}'
+                    if len(raw_date) == 8 and raw_date.isdigit()
+                    else raw_date
+                )
+                ocr = str(it.get('ocr_eng') or '')
+                items.append({
+                    'newspaper_title': it.get('title'),
+                    'date': fmt_date,
+                    'city': it.get('city') or [],
+                    'county': it.get('county') or [],
+                    'state': it.get('state') or [],
+                    'lccn': it.get('lccn'),
+                    'page': it.get('page'),
+                    'sequence': it.get('sequence'),
+                    'page_url': f'{base}{rel_id}' if rel_id else None,
+                    'pdf_url': f'{base}{rel_no_slash}.pdf' if rel_no_slash else None,
+                    'jp2_url': f'{base}{rel_no_slash}.jp2' if rel_no_slash else None,
+                    'ocr_snippets': _extract_ocr_snippets_from_text(ocr, query),
+                    'epistemic_tag': 'CLUE_NEEDS_PRIMARY_VERIFICATION',
+                })
+            state_results.append({
+                'state_code': code,
+                'archive': meta['name'],
+                'api_endpoint': url,
+                'total_items': raw.get('totalItems', len(items)),
+                'returned_count': len(items),
+                'results': items,
+            })
+        except Exception as exc:
+            errors.append({'state_code': code, 'archive': meta['name'], 'api_endpoint': url, 'error': str(exc)})
+
+    return {
+        'tool': 'open-oni-news',
+        'status': 'LIVE_API_VERIFIED',
+        'cost': '$0 — Free Open-Source Open-ONI State University Newspaper Archives (No Paywall, No API Key)',
+        'query': query,
+        'states_queried': targets,
+        'year_min': year_min or None,
+        'year_max': year_max or None,
+        'total_returned': sum(s.get('returned_count', 0) for s in state_results),
+        'state_results': state_results,
+        'errors': errors,
+    }
+
+
 def write_output(data: dict, output_path: str) -> None:
     if not output_path:
         print(json.dumps(data, indent=2, ensure_ascii=False))
@@ -1035,6 +1172,15 @@ def main() -> None:
     p_oh.add_argument('--limit', type=int, default=10, help='Maximum records (default: 10)')
     p_oh.add_argument('--output', default='', help='Optional output JSON path (stdout if omitted)')
 
+    # 10. open-oni-news (LIVE Open-ONI Free State Newspaper Archives: PA PSU, GA GALILEO, NE UNL)
+    p_oni = sub.add_parser('open-oni-news', help='LIVE zero-key search across free Open-ONI state newspaper archives (PA Penn State, GA GALILEO, NE UNL)')
+    p_oni.add_argument('--state', default='all', choices=['all', 'pa', 'ga', 'ne'], help='State archive code or "all" (default: all)')
+    p_oni.add_argument('--query', required=True, help='Surname, full name, or town')
+    p_oni.add_argument('--year-min', default='', help='Optional start year YYYY')
+    p_oni.add_argument('--year-max', default='', help='Optional end year YYYY')
+    p_oni.add_argument('--limit', type=int, default=5, help='Max pages per state (1-20, default: 5)')
+    p_oni.add_argument('--output', default='', help='Optional output JSON path (stdout if omitted)')
+
     args = parser.parse_args()
     try:
         if args.command == 'nb-no-newspapers':
@@ -1077,6 +1223,8 @@ def main() -> None:
             )
         elif args.command == 'ohio-memory-news':
             data = search_ohio_memory_news(args.query, args.limit)
+        elif args.command == 'open-oni-news':
+            data = search_open_oni_news(args.state, args.query, args.year_min, args.year_max, args.limit)
         else:
             sys.exit(1)
         write_output(data, args.output)

@@ -2335,46 +2335,46 @@ def cmd_quebec_society_and_act_handoff(args: argparse.Namespace) -> dict[str, An
 
     access_matrix = [
         {
-            'resource': 'Société généalogique virtuelle du Québec (SGVQ)',
-            'url': 'https://www.sgvq.org/',
+            'resource': 'FamilySearch — Quebec, Catholic Parish Registers (1621–1979)',
+            'url': 'https://www.familysearch.org/en/search/collection/1321742',
             'ai_accessible': False,
-            'access_tier': 'SOCIETY_MEMBERSHIP (~$50 CAD/year)',
-            'what_it_unlocks': 'Remote member access to GénéalogieQuébec (Institut généalogique Drouin / LAFRANCE original parish scans built from Jean-Pierre Pépin\'s Drouin files), BMS2000 (federated Quebec societies B/M/S index), AND MyHeritage — supporting Quebec archivists and local societies.',
+            'access_tier': '100% FREE_HUMAN_BROWSER_PORTAL (free account + free Affiliate Libraries)',
+            'what_it_unlocks': 'Millions of ORIGINAL handwritten Quebec Catholic parish register scans completely FREE to browse by parish & year worldwide — zero subscription required!',
         },
         {
-            'resource': 'BAnQ (Bibliothèque et Archives nationales du Québec) -> PRDH-IGD',
+            'resource': 'BAnQ (Bibliothèque et Archives nationales du Québec) -> BAnQ Numérique + FREE PRDH-IGD',
             'url': 'https://www.banq.qc.ca/',
             'ai_accessible': False,
-            'access_tier': 'FREE_FOR_QUEBEC_RESIDENTS (BAnQ library card) / Radware-protected against bots',
-            'what_it_unlocks': 'FREE remote access to PRDH-IGD (Programme de recherche en démographie historique, U. de Montréal — complete New France Catholic registers 1621–1849), PLUS BAnQ Numérique / Advitam digitized original civil greffes, notarial contrats de mariage, inventaires après décès, and censuses.',
-        },
-        {
-            'resource': 'GénéalogieQuébec (Institut généalogique Drouin)',
-            'url': 'https://www.genealogiequebec.com/',
-            'ai_accessible': False,
-            'access_tier': 'SUBSCRIPTION_OR_SGVQ_MEMBER',
-            'what_it_unlocks': 'LAFRANCE (indexed baptisms, marriages, burials with direct links to original Drouin parish scans 1621–1967), Connexion, and 1926–1997 Quebec vital indexes.',
+            'access_tier': '100% FREE (BAnQ Numérique open worldwide in browser; FREE BAnQ card for QC residents unlocks PRDH-IGD!)',
+            'what_it_unlocks': 'FREE BAnQ Numérique / Advitam digitized original civil greffes, notarial contrats de mariage, inventaires après décès, and censuses — PLUS FREE remote access to PRDH-IGD (1621–1849) with a free Quebec BAnQ library card! (Radware bot protection blocks cloud CLIs.)',
         },
         {
             'resource': 'Fichier Origine (Fédération québécoise des sociétés de généalogie — FQSG)',
             'url': 'https://www.fichierorigine.com/',
             'ai_accessible': False,
-            'access_tier': 'FREE_HUMAN_BROWSER_PORTAL',
-            'what_it_unlocks': 'Peer-reviewed archival dossiers proving the exact French/European baptismal act and origin parish of New France immigrant pioneers.',
+            'access_tier': '100% FREE_HUMAN_BROWSER_PORTAL',
+            'what_it_unlocks': 'Free peer-reviewed archival dossiers proving the exact French/European baptismal act and origin parish of New France immigrant pioneers.',
         },
         {
             'resource': 'Library and Archives Canada / BAC (Censuses 1851–1931, CEF, Métis Scrip RG 15)',
             'url': 'https://recherche-collection-search.bac-lac.gc.ca/',
             'ai_accessible': False,
-            'access_tier': 'FREE_HUMAN_BROWSER_PORTAL (HTTP 403 WAF on automated cloud IPs)',
+            'access_tier': '100% FREE_HUMAN_BROWSER_PORTAL (HTTP 403 WAF on automated cloud IPs)',
             'what_it_unlocks': 'Free Canadian nominal census images (1851–1931), WWI CEF service files, and RG 15 Métis Scrip affidavits.',
         },
         {
             'resource': 'WikiTree Public API (`wikitree-source-leads`) & NosOrigines (`nosorigines.qc.ca`)',
             'url': 'https://www.wikitree.com/ | https://www.nosorigines.qc.ca/',
             'ai_accessible': True,
-            'access_tier': 'SECONDARY_LEAD_ONLY (NEVER Grade A proof!)',
-            'what_it_unlocks': 'Fast way once you reach the 19th century to hypothesize candidate parishes/years back to New France AND extract PRDH / Fichier Origine / Drouin citation pointers. ALWAYS verify every generation on the original parish act!',
+            'access_tier': '100% FREE_SECONDARY_LEAD_ONLY (NEVER Grade A proof!)',
+            'what_it_unlocks': 'Free way to hypothesize candidate parishes/years back to New France AND extract PRDH / Fichier Origine / BAnQ / FamilySearch citation pointers. ALWAYS verify every generation on the FREE original parish act!',
+        },
+        {
+            'resource': 'OPTIONAL Local Society / Paid Convenience: SGVQ (~$50 CAD/yr -> GénéalogieQuébec/Drouin + BMS2000 + MyHeritage)',
+            'url': 'https://www.sgvq.org/ | https://www.genealogiequebec.com/',
+            'ai_accessible': False,
+            'access_tier': 'OPTIONAL_PAID_LAST_RESORT (never required — try free FamilySearch, BAnQ & local public libraries first!)',
+            'what_it_unlocks': 'Optional paid convenience for faster name-indexed LAFRANCE / Jean-Pierre Pépin Drouin scans & BMS2000 (also often accessible FREE in-branch at Quebec municipal public libraries!).',
         },
     ]
 
@@ -2392,11 +2392,13 @@ def cmd_quebec_society_and_act_handoff(args: argparse.Namespace) -> dict[str, An
     ]
 
     recommended_path = (
-        '1) Register FREE for a BAnQ card (banq.qc.ca) to unlock PRDH-IGD (1621–1849) remotely + browse BAnQ Numérique notarial/parish greffes. '
-        '2) For 1850–1967 Drouin scans + BMS2000 + MyHeritage, join Société généalogique virtuelle du Québec (SGVQ, ~$50 CAD/yr) to support local archivists & societies.'
+        '100% FREE PATH FIRST: (1) Open FREE FamilySearch Quebec Catholic Parish Registers (1621–1979) & FREE BAnQ Numérique (greffes + notarial contrats de mariage) + FREE Fichier Origine + FREE LAC censuses (1851–1931). '
+        '(2) Get a FREE BAnQ library card (banq.qc.ca) for $0 remote PRDH-IGD (1621–1849) and check your local public library branch for free in-branch GénéalogieQuébec/BMS2000 access. '
+        '(3) OPTIONAL ONLY if you want extra indexed convenience after exhausting free portals: SGVQ (~$50 CAD/yr).'
         if args.is_quebec_resident
-        else '1) Join Société généalogique virtuelle du Québec (SGVQ, ~$50 CAD/yr) for bundled remote access to GénéalogieQuébec (Drouin/LAFRANCE original scans) + BMS2000 + MyHeritage, supporting local Quebec genealogical societies. '
-        '2) Check free FamilySearch Quebec Catholic Parish Registers (1621–1979), BAnQ Numérique (browser), and Fichier Origine (fichierorigine.com) for original acts.'
+        else '100% FREE PATH FIRST: (1) Browse original parish scans FREE on FamilySearch Quebec Catholic Parish Registers (1621–1979) + FREE BAnQ Numérique (notarial & civil greffes) + FREE Fichier Origine + FREE LAC censuses (1851–1931) + FREE local public library Ancestry/FamilySearch Affiliate access. '
+        '(2) Use `wikitree-source-leads` to pull exact parish/year pointers, then read the FREE original scan! '
+        '(3) OPTIONAL ONLY if a specific record is missing from free portals: local society membership (e.g., SGVQ ~$50 CAD/yr).'
     )
 
     return {
